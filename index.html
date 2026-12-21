@@ -192,40 +192,31 @@
     border: 3px solid #e2ecf7;
     overflow: hidden;
     box-shadow: inset -10px -12px 30px rgba(0,0,0,0.35), inset 6px 6px 18px rgba(255,255,255,0.25), 0 6px 16px rgba(0,0,0,0.25);
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
   }
-  .mapLine { position: absolute; background: rgba(255,255,255,0.4); }
-  .mapLineH { left: 0; right: 0; top: 50%; height: 1px; }
-  .mapLineV { top: 0; bottom: 0; left: 50%; width: 1px; }
-  .globeMeridian {
-    position: absolute; top: 0; bottom: 0; left: 50%;
-    border-left: 1px solid rgba(255,255,255,0.3);
-    border-right: 1px solid rgba(255,255,255,0.3);
-    border-radius: 50%;
-  }
-  .globeParallel {
-    position: absolute; left: 0; right: 0; top: 50%;
-    border-top: 1px solid rgba(255,255,255,0.3);
-    border-bottom: 1px solid rgba(255,255,255,0.3);
-    border-radius: 50%;
-  }
+  #mapPanel.dragging { cursor: grabbing; }
+  #globeCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  /* The pin's own box is exactly dot-sized and centered on the true
+     projected point via translate(-50%,-50%); the label hangs below it
+     via absolute positioning so its (variable) width never shifts where
+     the dot itself lands — important right at the globe's edge. */
   .mapPin {
     position: absolute;
+    width: 14px;
+    height: 14px;
     transform: translate(-50%, -50%);
     background: none;
     border: none;
     padding: 0;
     cursor: pointer;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 2px;
     z-index: 2;
     pointer-events: none;
   }
   .pinDot {
-    position: relative;
-    width: 14px;
-    height: 14px;
+    position: absolute;
+    inset: 0;
     background: #ffe08a;
     border: 2px solid #8a5a00;
     border-radius: 50%;
@@ -238,6 +229,10 @@
     inset: -11px;
   }
   .pinLabel {
+    position: absolute;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%);
     background: rgba(255,255,255,0.95);
     color: #2c4667;
     font-size: 10px;
@@ -335,12 +330,7 @@
   <div id="mapCard" class="hidden">
     <div id="mapPrompt"></div>
     <div id="mapPanel">
-      <div class="globeParallel" style="width:100%; height:62%; margin-top:-31%;"></div>
-      <div class="globeParallel" style="width:100%; height:30%; margin-top:-15%;"></div>
-      <div class="globeMeridian" style="height:100%; width:66%; margin-left:-33%;"></div>
-      <div class="globeMeridian" style="height:100%; width:32%; margin-left:-16%;"></div>
-      <div class="mapLine mapLineH"></div>
-      <div class="mapLine mapLineV"></div>
+      <canvas id="globeCanvas"></canvas>
       <div id="mapPinsBox"></div>
     </div>
     <div id="mapFeedback"></div>
@@ -753,6 +743,8 @@
   const feedback    = document.getElementById('feedback');
   const mapCard     = document.getElementById('mapCard');
   const mapPrompt   = document.getElementById('mapPrompt');
+  const mapPanel    = document.getElementById('mapPanel');
+  const globeCanvas = document.getElementById('globeCanvas');
   const mapPinsBox  = document.getElementById('mapPinsBox');
   const mapFeedback = document.getElementById('mapFeedback');
   const nextBtn     = document.getElementById('nextBtn');
@@ -884,32 +876,164 @@
   }
 
   // ============================================================
-  // Map (location) phase
+  // Map (location) phase — a rotatable globe (orthographic projection)
+  // with simplified continent outlines, drawn on <canvas>.
   // ============================================================
-  function lngToX(lng) { return ((lng + 180) / 360) * 100; }
-  function latToY(lat) { return ((90 - lat) / 180) * 100; }
+  const D2R = Math.PI / 180;
 
-  // Warps a point in the flat x/y map (0-100%) inward so it always lands
-  // inside the round globe panel, instead of being clipped at the corners.
-  function squareToDisc(xPct, yPct) {
-    const u = (xPct / 100) * 2 - 1;
-    const v = (yPct / 100) * 2 - 1;
-    const u2 = u * Math.sqrt(Math.max(0, 1 - (v * v) / 2));
-    const v2 = v * Math.sqrt(Math.max(0, 1 - (u * u) / 2));
-    return [(u2 + 1) / 2 * 100, (v2 + 1) / 2 * 100];
+  // Simplified continent/island outlines as [lat, lng] rings. Coastlines
+  // are hand-approximated, not surveyed data — close enough to recognize
+  // at this size, not for navigation.
+  const CONTINENTS = [
+    [[37,-5.5],[37,10],[31,32],[12,43],[2,45],[-1,41],[-18,35],[-26,33],[-34,20],[-29,17],[-17,12],[-5,12],[4,9],[5,-4],[7,-13],[15,-17],[21,-17],[33,-9.5]], // Africa
+    [[71,25],[68,40],[66,60],[66,170],[60,163],[52,157],[45,140],[40,122],[31,121],[22,113],[10,104],[1,104],[10,98],[16,94],[22,91],[20,86],[13,80],[8,77],[12,75],[19,73],[24,68],[25,57],[29,48],[15,43],[30,35],[36,30],[41,29],[46,30],[55,28],[60,28],[65,25]], // Eurasia
+    [[71,-156],[60,-166],[55,-130],[48,-124],[32,-117],[20,-105],[15,-92],[9,-83],[18,-88],[21,-97],[25,-97],[29,-89],[25,-80],[32,-81],[36,-76],[41,-74],[45,-67],[47,-70],[49,-83],[49,-95],[60,-95],[68,-95],[70,-130]], // North America
+    [[12,-72],[10,-62],[-3,-50],[-13,-39],[-23,-43],[-34,-54],[-42,-64],[-52,-68],[-55,-68],[-50,-74],[-33,-72],[-18,-70],[-4,-81],[1,-80],[8,-77]], // South America
+    [[-11,131],[-12,142],[-17,146],[-24,153],[-34,151],[-38,147],[-39,143],[-35,137],[-32,115],[-21,114],[-16,123]], // Australia
+    [[-41,146],[-43,147],[-43,145],[-41,144]], // Tasmania
+    [[82,-30],[76,-20],[70,-25],[61,-46],[65,-53],[74,-58],[80,-65],[83,-40]], // Greenland
+    [[45,142],[43,146],[38,141],[35,140],[33,131],[31,130],[34,135],[37,137],[40,140]], // Japan
+    [[6,95],[5,98],[1,104],[-6,106],[-8,114],[-3,117],[1,109],[3,98]], // Indonesia (rough)
+    [[19,121],[14,121],[10,125],[7,125],[10,122],[15,120]], // Philippines
+    [[58,-3],[54,-1],[51,1],[50,-5],[53,-6],[55,-8],[58,-5]], // UK & Ireland
+    [[-34,173],[-37,178],[-41,175],[-46,167],[-44,169],[-40,174]], // New Zealand
+    [[-12,49],[-16,50],[-22,47.5],[-25,45],[-20,44],[-15,46]], // Madagascar
+    [[66,-23],[65,-14],[63,-19],[65,-24]], // Iceland
+  ];
+
+  let rotLambda = 0, rotPhi = -15; // current globe rotation, in degrees
+  let dragging = false, didDrag = false;
+  let dragStartX = 0, dragStartY = 0, dragStartLambda = 0, dragStartPhi = 0;
+  let redrawScheduled = false;
+
+  // Orthographic projection of a lat/lng point, given the current rotation.
+  // Returns null when the point is on the far side of the globe.
+  function project(lat, lng, R) {
+    const phi = lat * D2R, lambda = lng * D2R;
+    const phi0 = rotPhi * D2R, lambda0 = rotLambda * D2R;
+    const cosC = Math.sin(phi0) * Math.sin(phi) + Math.cos(phi0) * Math.cos(phi) * Math.cos(lambda - lambda0);
+    if (cosC < 0) return null;
+    const x = R * Math.cos(phi) * Math.sin(lambda - lambda0);
+    const y = R * (Math.cos(phi0) * Math.sin(phi) - Math.sin(phi0) * Math.cos(phi) * Math.cos(lambda - lambda0));
+    return { x, y };
   }
 
+  function drawGlobe() {
+    const size = mapPanel.getBoundingClientRect().width;
+    if (!size) return;
+    const dpr = window.devicePixelRatio || 1;
+    const pxSize = Math.round(size * dpr);
+    if (globeCanvas.width !== pxSize) { globeCanvas.width = pxSize; globeCanvas.height = pxSize; }
+    const ctx = globeCanvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, size, size);
+    const cx = size / 2, cy = size / 2, R = size / 2 - 2;
+
+    function drawLine(points) {
+      ctx.beginPath();
+      let started = false;
+      points.forEach(p => {
+        if (!p) { started = false; return; }
+        const sx = cx + p.x, sy = cy - p.y;
+        if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
+      });
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 1;
+    for (let lng = -150; lng <= 180; lng += 30) {
+      const pts = [];
+      for (let lat = -90; lat <= 90; lat += 5) pts.push(project(lat, lng, R));
+      drawLine(pts);
+    }
+    for (let lat = -60; lat <= 60; lat += 30) {
+      const pts = [];
+      for (let lng = -180; lng <= 180; lng += 5) pts.push(project(lat, lng, R));
+      drawLine(pts);
+    }
+
+    ctx.fillStyle = '#6fae52';
+    ctx.strokeStyle = '#4d7f38';
+    ctx.lineWidth = 1;
+    CONTINENTS.forEach(ring => {
+      const pts = ring.map(([lat, lng]) => project(lat, lng, R));
+      if (pts.every(p => p)) {
+        ctx.beginPath();
+        pts.forEach((p, i) => { const sx = cx + p.x, sy = cy - p.y; if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); });
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else {
+        drawLine(pts); // partly over the horizon: outline only, no fill
+      }
+    });
+
+    const pinR = R - 10; // small margin so a pin's own dot never sits on the clipped edge
+    mapPins.forEach((c, i) => {
+      const pin = mapPinsBox.children[i];
+      if (!pin) return;
+      const p = project(c.lat, c.lng, pinR);
+      if (!p) { pin.style.display = 'none'; return; }
+      pin.style.display = 'block';
+      pin.style.left = (cx + p.x) + 'px';
+      pin.style.top = (cy - p.y) + 'px';
+    });
+  }
+
+  function requestGlobeRedraw() {
+    if (redrawScheduled) return;
+    redrawScheduled = true;
+    requestAnimationFrame(() => { redrawScheduled = false; drawGlobe(); });
+  }
+
+  function onDragStart(e) {
+    if (phase !== 'map') return;
+    dragging = true; didDrag = false;
+    dragStartX = e.clientX; dragStartY = e.clientY;
+    dragStartLambda = rotLambda; dragStartPhi = rotPhi;
+    mapPanel.classList.add('dragging');
+  }
+  function onDragMove(e) {
+    if (!dragging) return;
+    const dx = e.clientX - dragStartX, dy = e.clientY - dragStartY;
+    if (!didDrag && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
+      didDrag = true;
+      // Only capture the pointer once this is confirmed to be a drag (not a
+      // tap), so a plain tap's click event still reaches the tapped pin.
+      mapPanel.setPointerCapture(e.pointerId);
+    }
+    if (!didDrag) return;
+    rotLambda = dragStartLambda - dx * 0.4;
+    rotPhi = Math.max(-80, Math.min(80, dragStartPhi - dy * 0.4));
+    requestGlobeRedraw();
+  }
+  function onDragEnd() {
+    if (!dragging) return;
+    dragging = false;
+    mapPanel.classList.remove('dragging');
+  }
+  mapPanel.addEventListener('pointerdown', onDragStart);
+  mapPanel.addEventListener('pointermove', onDragMove);
+  mapPanel.addEventListener('pointerup', onDragEnd);
+  mapPanel.addEventListener('pointercancel', onDragEnd);
+  window.addEventListener('resize', () => { if (phase === 'map') requestGlobeRedraw(); });
+
+  // Picks 5 decoy countries whose pins won't visually overlap each other or
+  // the correct answer, checked in actual projected screen space (not just
+  // raw lat/lng) at the rotation the globe will open on, since projection
+  // foreshortens points differently depending on where they land.
   function pickMapPins() {
-    const placed = [{ x: lngToX(current.lng), y: latToY(current.lat) }];
+    const REF_R = 150, MIN_DIST = 32;
+    const placedPts = [project(current.lat, current.lng, REF_R) || { x: 0, y: 0 }];
     const decoys = [];
     const pool = shuffle(COUNTRIES.filter(c => c.name !== current.name));
     for (const c of pool) {
       if (decoys.length >= 5) break;
-      const x = lngToX(c.lng), y = latToY(c.lat);
-      const tooClose = placed.some(p => Math.abs(p.x - x) < 8 && Math.abs(p.y - y) < 8);
-      if (tooClose) continue;
+      const p = project(c.lat, c.lng, REF_R);
+      if (p && placedPts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < MIN_DIST)) continue;
       decoys.push(c);
-      placed.push({ x, y });
+      placedPts.push(p || { x: 9999, y: 9999 });
     }
     for (const c of pool) {
       if (decoys.length >= 5) break;
@@ -925,25 +1049,23 @@
     mapCard.classList.remove('hidden');
     nextBtn.classList.add('hidden');
 
-    mapPrompt.textContent = `🧭「${current.name}」はどこかな？ピンをタップしてさがそう`;
+    mapPrompt.textContent = `🧭「${current.name}」はどこかな？地球儀をくるっと回してさがそう`;
     mapFeedback.innerHTML = '';
+    rotLambda = current.lng;
+    rotPhi = Math.max(-50, Math.min(50, current.lat));
     mapPins = pickMapPins();
     renderMapPins();
+    drawGlobe();
   }
 
   function renderMapPins() {
     mapPinsBox.innerHTML = '';
     mapPins.forEach(c => {
-      const rawX = Math.min(96, Math.max(4, lngToX(c.lng)));
-      const rawY = Math.min(96, Math.max(4, latToY(c.lat)));
-      const [x, y] = squareToDisc(rawX, rawY);
       const pin = document.createElement('button');
       pin.className = 'mapPin';
-      pin.style.left = x + '%';
-      pin.style.top = y + '%';
       pin.dataset.name = c.name;
       pin.innerHTML = `<span class="pinDot"></span><span class="pinLabel">${c.name}<br>（${c.capital}）</span>`;
-      pin.addEventListener('click', () => selectMapAnswer(c, pin));
+      pin.addEventListener('click', () => { if (!didDrag) selectMapAnswer(c, pin); });
       mapPinsBox.appendChild(pin);
     });
   }
@@ -1034,7 +1156,7 @@
     } else if (phase === 'map' && !mapAnswered && ['1','2','3','4','5','6'].includes(e.key)) {
       const idx = Number(e.key) - 1;
       const pins = mapPinsBox.querySelectorAll('.mapPin');
-      if (pins[idx]) selectMapAnswer(mapPins[idx], pins[idx]);
+      if (pins[idx] && pins[idx].style.display !== 'none') selectMapAnswer(mapPins[idx], pins[idx]);
     } else if ((phase === 'flag' ? answered : mapAnswered) && (e.code === 'Enter' || e.code === 'Space')) {
       handleNext();
     } else if (phase === 'flag' && !answered && e.key.toLowerCase() === 'h') {
