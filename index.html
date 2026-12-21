@@ -167,6 +167,75 @@
   }
   #nextBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #3d8ad6; }
 
+  /* ---- map (location) phase ---- */
+  #mapPrompt {
+    text-align: center;
+    font-size: 15px;
+    font-weight: bold;
+    color: #3a5a8c;
+    margin-bottom: 10px;
+  }
+  #mapPanel {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: radial-gradient(circle at 32% 28%, #6fd0f5 0%, #2a8fcf 55%, #155689 100%);
+    border-radius: 16px;
+    border: 3px solid #e2ecf7;
+    overflow: hidden;
+    box-shadow: inset 0 0 30px rgba(0,0,0,0.25);
+  }
+  .mapLine { position: absolute; background: rgba(255,255,255,0.4); }
+  .mapLineH { left: 0; right: 0; top: 50%; height: 1px; }
+  .mapLineV { top: 0; bottom: 0; left: 50%; width: 1px; }
+  .mapPin {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    z-index: 2;
+  }
+  .pinDot {
+    width: 12px;
+    height: 12px;
+    background: #ffe08a;
+    border: 2px solid #8a5a00;
+    border-radius: 50%;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.35);
+  }
+  .pinLabel {
+    background: rgba(255,255,255,0.95);
+    color: #2c4667;
+    font-size: 10px;
+    font-weight: bold;
+    line-height: 1.25;
+    padding: 2px 5px;
+    border-radius: 6px;
+    white-space: nowrap;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    text-align: center;
+  }
+  .mapPin:disabled { cursor: default; }
+  .mapPin.correct .pinDot { background: #6bd68a; border-color: #1f6a34; transform: scale(1.4); }
+  .mapPin.correct .pinLabel { background: #b9f0c4; color: #1f6a34; }
+  .mapPin.wrong .pinDot { background: #ef8a8a; border-color: #8a2323; }
+  .mapPin.wrong .pinLabel { background: #ffc4c4; color: #8a2323; }
+  .mapPin.dim { opacity: 0.45; }
+  #mapFeedback {
+    min-height: 40px;
+    text-align: center;
+    font-size: 14px;
+    color: #3a5a3a;
+    margin-top: 10px;
+  }
+  #mapFeedback .big { font-size: 18px; font-weight: bold; display: block; margin-bottom: 4px; }
+
   /* ---- overlays ---- */
   .overlay {
     position: absolute;
@@ -211,7 +280,7 @@
 <body>
 <div id="app">
   <h1>🌍 国旗当てクイズ 🌍</h1>
-  <div class="subtitle">国旗を見て国の名前をあててね！わからないときはヒントを見よう</div>
+  <div class="subtitle">国旗を見て国を当てたら、地球儀でその国をさがそう！</div>
 
   <div id="topbar">
     <span id="qCounter">だい1問 / 10問</span>
@@ -219,23 +288,37 @@
   </div>
   <div id="progressWrap"><div id="progressBar"></div></div>
 
-  <div id="flagCard">
-    <div id="flagEmoji">🏳️</div>
+  <div id="flagPhase">
+    <div id="flagCard">
+      <div id="flagEmoji">🏳️</div>
+    </div>
+
+    <button id="hintBtn">💡 ヒントを見る (のこり3回)</button>
+    <div id="hintBox"></div>
+
+    <div id="choices"></div>
+
+    <div id="feedback"></div>
   </div>
 
-  <button id="hintBtn">💡 ヒントを見る (のこり3回)</button>
-  <div id="hintBox"></div>
+  <div id="mapCard" class="hidden">
+    <div id="mapPrompt"></div>
+    <div id="mapPanel">
+      <div class="mapLine mapLineH"></div>
+      <div class="mapLine mapLineV"></div>
+      <div id="mapPinsBox"></div>
+    </div>
+    <div id="mapFeedback"></div>
+  </div>
 
-  <div id="choices"></div>
-
-  <div id="feedback"></div>
   <button id="nextBtn" class="hidden">つぎの問題へ ▶</button>
 
   <!-- start overlay -->
   <div id="startOverlay" class="overlay">
     <div id="flagDeco">🇯🇵🇫🇷🇧🇷🇰🇪</div>
     <h2>国旗当てクイズ</h2>
-    <p>ぜんぶで10問！国旗を見て、あてはまる国の名前をえらぼう。<br>
+    <p>ぜんぶで10問！国旗を見て国の名前をえらんだら、<br>
+       こんどは地球儀でその国をさがすよ。<br>
        むずかしいときは「ヒント」ボタンをおしてね。</p>
     <button id="startBtn" class="bigBtn">はじめる ▶</button>
   </div>
@@ -261,209 +344,209 @@
 
   const COUNTRIES = [
     // ---- アフリカ (54) ----
-    { name: "アルジェリア",         cc: "DZ", continent: "アフリカ", capital: "アルジェ",         feature: "アフリカでいちばん面積が広い国だよ" },
-    { name: "アンゴラ",             cc: "AO", continent: "アフリカ", capital: "ルアンダ",         feature: "石油やダイヤモンドがとれる国だよ" },
-    { name: "ベナン",               cc: "BJ", continent: "アフリカ", capital: "ポルトノボ",       feature: "西アフリカの国だよ" },
-    { name: "ボツワナ",             cc: "BW", continent: "アフリカ", capital: "ハボローネ",       feature: "ダイヤモンドとサバンナの国だよ" },
-    { name: "ブルキナファソ",       cc: "BF", continent: "アフリカ", capital: "ワガドゥグー",     feature: "西アフリカの内陸国だよ" },
-    { name: "ブルンジ",             cc: "BI", continent: "アフリカ", capital: "ギテガ",           feature: "アフリカ中部の小さな国だよ" },
-    { name: "カーボベルデ",         cc: "CV", continent: "アフリカ", capital: "プライア",         feature: "大西洋にうかぶ島国だよ" },
-    { name: "カメルーン",           cc: "CM", continent: "アフリカ", capital: "ヤウンデ",         feature: "サッカーが強い国だよ" },
-    { name: "中央アフリカ共和国",   cc: "CF", continent: "アフリカ", capital: "バンギ",           feature: "アフリカのまん中にある国だよ" },
-    { name: "チャド",               cc: "TD", continent: "アフリカ", capital: "ンジャメナ",       feature: "サハラ砂漠が広がる国だよ" },
-    { name: "コモロ",               cc: "KM", continent: "アフリカ", capital: "モロニ",           feature: "インド洋にうかぶ島国だよ" },
-    { name: "コンゴ共和国",         cc: "CG", continent: "アフリカ", capital: "ブラザビル",       feature: "中部アフリカの国だよ" },
-    { name: "コンゴ民主共和国",     cc: "CD", continent: "アフリカ", capital: "キンシャサ",       feature: "アフリカで人口がとても多い国だよ" },
-    { name: "コートジボワール",     cc: "CI", continent: "アフリカ", capital: "ヤムスクロ",       feature: "カカオの生産量が世界一だよ" },
-    { name: "ジブチ",               cc: "DJ", continent: "アフリカ", capital: "ジブチ",           feature: "アフリカの東の入り口にある国だよ" },
-    { name: "エジプト",             cc: "EG", continent: "アフリカ", capital: "カイロ",           feature: "ピラミッドがある国だよ" },
-    { name: "赤道ギニア",           cc: "GQ", continent: "アフリカ", capital: "マラボ",           feature: "中部アフリカの石油の国だよ" },
-    { name: "エリトリア",           cc: "ER", continent: "アフリカ", capital: "アスマラ",         feature: "紅海に面した国だよ" },
-    { name: "エスワティニ",         cc: "SZ", continent: "アフリカ", capital: "ムババーネ",       feature: "アフリカ南部の小さな王国だよ" },
-    { name: "エチオピア",           cc: "ET", continent: "アフリカ", capital: "アディスアベバ",   feature: "コーヒー発祥の地だよ" },
-    { name: "ガボン",               cc: "GA", continent: "アフリカ", capital: "リーブルビル",     feature: "熱帯雨林が広がる国だよ" },
-    { name: "ガンビア",             cc: "GM", continent: "アフリカ", capital: "バンジュール",     feature: "アフリカでいちばん小さい国の一つだよ" },
-    { name: "ガーナ",               cc: "GH", continent: "アフリカ", capital: "アクラ",           feature: "カカオとチョコレートの国だよ" },
-    { name: "ギニア",               cc: "GN", continent: "アフリカ", capital: "コナクリ",         feature: "西アフリカの国だよ" },
-    { name: "ギニアビサウ",         cc: "GW", continent: "アフリカ", capital: "ビサウ",           feature: "西アフリカの小さな国だよ" },
-    { name: "ケニア",               cc: "KE", continent: "アフリカ", capital: "ナイロビ",         feature: "マラソン選手が強い国だよ" },
-    { name: "レソト",               cc: "LS", continent: "アフリカ", capital: "マセル",           feature: "南アフリカにかこまれた山の国だよ" },
-    { name: "リベリア",             cc: "LR", continent: "アフリカ", capital: "モンロビア",       feature: "アフリカ最古の共和国のひとつだよ" },
-    { name: "リビア",               cc: "LY", continent: "アフリカ", capital: "トリポリ",         feature: "地中海に面した石油の国だよ" },
-    { name: "マダガスカル",         cc: "MG", continent: "アフリカ", capital: "アンタナナリボ",   feature: "めずらしい動物がたくさんいる島だよ" },
-    { name: "マラウイ",             cc: "MW", continent: "アフリカ", capital: "リロングウェ",     feature: "『アフリカのあたたかい心』と呼ばれるよ" },
-    { name: "マリ",                 cc: "ML", continent: "アフリカ", capital: "バマコ",           feature: "サハラ砂漠が広がる内陸国だよ" },
-    { name: "モーリタニア",         cc: "MR", continent: "アフリカ", capital: "ヌアクショット",   feature: "砂漠が国土の多くをしめる国だよ" },
-    { name: "モーリシャス",         cc: "MU", continent: "アフリカ", capital: "ポートルイス",     feature: "インド洋にうかぶリゾートの島だよ" },
-    { name: "モロッコ",             cc: "MA", continent: "アフリカ", capital: "ラバト",           feature: "タジン料理やサハラ砂漠で有名だよ" },
-    { name: "モザンビーク",         cc: "MZ", continent: "アフリカ", capital: "マプト",           feature: "インド洋に面した国だよ" },
-    { name: "ナミビア",             cc: "NA", continent: "アフリカ", capital: "ウィントフック",   feature: "世界最古の砂漠がある国だよ" },
-    { name: "ニジェール",           cc: "NE", continent: "アフリカ", capital: "ニアメ",           feature: "サハラ砂漠が広がる内陸国だよ" },
-    { name: "ナイジェリア",         cc: "NG", continent: "アフリカ", capital: "アブジャ",         feature: "アフリカでいちばん人口が多い国だよ" },
-    { name: "ルワンダ",             cc: "RW", continent: "アフリカ", capital: "キガリ",           feature: "『千の丘の国』と呼ばれるよ" },
-    { name: "サントメ・プリンシペ", cc: "ST", continent: "アフリカ", capital: "サントメ",         feature: "アフリカ最小の国の一つだよ" },
-    { name: "セネガル",             cc: "SN", continent: "アフリカ", capital: "ダカール",         feature: "アフリカ大陸のいちばん西にあるよ" },
-    { name: "セーシェル",           cc: "SC", continent: "アフリカ", capital: "ビクトリア",       feature: "インド洋にうかぶ美しい島国だよ" },
-    { name: "シエラレオネ",         cc: "SL", continent: "アフリカ", capital: "フリータウン",     feature: "西アフリカの国だよ" },
-    { name: "ソマリア",             cc: "SO", continent: "アフリカ", capital: "モガディシュ",     feature: "『アフリカの角』と呼ばれる場所にあるよ" },
-    { name: "南アフリカ",           cc: "ZA", continent: "アフリカ", capital: "プレトリア",       feature: "ライオンなど野生動物が多いよ" },
-    { name: "南スーダン",           cc: "SS", continent: "アフリカ", capital: "ジュバ",           feature: "2011年に生まれた新しい国だよ" },
-    { name: "スーダン",             cc: "SD", continent: "アフリカ", capital: "ハルツーム",       feature: "ナイル川が流れる国だよ" },
-    { name: "タンザニア",           cc: "TZ", continent: "アフリカ", capital: "ドドマ",           feature: "キリマンジャロ山がある国だよ" },
-    { name: "トーゴ",               cc: "TG", continent: "アフリカ", capital: "ロメ",             feature: "西アフリカの細長い国だよ" },
-    { name: "チュニジア",           cc: "TN", continent: "アフリカ", capital: "チュニス",         feature: "アフリカ大陸でいちばん北にある国だよ" },
-    { name: "ウガンダ",             cc: "UG", continent: "アフリカ", capital: "カンパラ",         feature: "『アフリカの真珠』と呼ばれるよ" },
-    { name: "ザンビア",             cc: "ZM", continent: "アフリカ", capital: "ルサカ",           feature: "ビクトリアの滝がある国だよ" },
-    { name: "ジンバブエ",           cc: "ZW", continent: "アフリカ", capital: "ハラレ",           feature: "ビクトリアの滝で有名な国だよ" },
+    { name: "アルジェリア",         cc: "DZ", continent: "アフリカ", capital: "アルジェ",         lat: 36.8, lng: 3.1, feature: "アフリカでいちばん面積が広い国だよ" },
+    { name: "アンゴラ",             cc: "AO", continent: "アフリカ", capital: "ルアンダ",         lat: -8.8, lng: 13.2, feature: "石油やダイヤモンドがとれる国だよ" },
+    { name: "ベナン",               cc: "BJ", continent: "アフリカ", capital: "ポルトノボ",       lat: 6.5, lng: 2.6, feature: "西アフリカの国だよ" },
+    { name: "ボツワナ",             cc: "BW", continent: "アフリカ", capital: "ハボローネ",       lat: -24.6, lng: 25.9, feature: "ダイヤモンドとサバンナの国だよ" },
+    { name: "ブルキナファソ",       cc: "BF", continent: "アフリカ", capital: "ワガドゥグー",     lat: 12.4, lng: -1.5, feature: "西アフリカの内陸国だよ" },
+    { name: "ブルンジ",             cc: "BI", continent: "アフリカ", capital: "ギテガ",           lat: -3.4, lng: 29.9, feature: "アフリカ中部の小さな国だよ" },
+    { name: "カーボベルデ",         cc: "CV", continent: "アフリカ", capital: "プライア",         lat: 14.9, lng: -23.5, feature: "大西洋にうかぶ島国だよ" },
+    { name: "カメルーン",           cc: "CM", continent: "アフリカ", capital: "ヤウンデ",         lat: 3.9, lng: 11.5, feature: "サッカーが強い国だよ" },
+    { name: "中央アフリカ共和国",   cc: "CF", continent: "アフリカ", capital: "バンギ",           lat: 4.4, lng: 18.6, feature: "アフリカのまん中にある国だよ" },
+    { name: "チャド",               cc: "TD", continent: "アフリカ", capital: "ンジャメナ",       lat: 12.1, lng: 15, feature: "サハラ砂漠が広がる国だよ" },
+    { name: "コモロ",               cc: "KM", continent: "アフリカ", capital: "モロニ",           lat: -11.7, lng: 43.3, feature: "インド洋にうかぶ島国だよ" },
+    { name: "コンゴ共和国",         cc: "CG", continent: "アフリカ", capital: "ブラザビル",       lat: -4.3, lng: 15.3, feature: "中部アフリカの国だよ" },
+    { name: "コンゴ民主共和国",     cc: "CD", continent: "アフリカ", capital: "キンシャサ",       lat: -4.4, lng: 15.3, feature: "アフリカで人口がとても多い国だよ" },
+    { name: "コートジボワール",     cc: "CI", continent: "アフリカ", capital: "ヤムスクロ",       lat: 6.8, lng: -5.3, feature: "カカオの生産量が世界一だよ" },
+    { name: "ジブチ",               cc: "DJ", continent: "アフリカ", capital: "ジブチ",           lat: 11.6, lng: 43.1, feature: "アフリカの東の入り口にある国だよ" },
+    { name: "エジプト",             cc: "EG", continent: "アフリカ", capital: "カイロ",           lat: 30, lng: 31.2, feature: "ピラミッドがある国だよ" },
+    { name: "赤道ギニア",           cc: "GQ", continent: "アフリカ", capital: "マラボ",           lat: 3.8, lng: 8.8, feature: "中部アフリカの石油の国だよ" },
+    { name: "エリトリア",           cc: "ER", continent: "アフリカ", capital: "アスマラ",         lat: 15.3, lng: 38.9, feature: "紅海に面した国だよ" },
+    { name: "エスワティニ",         cc: "SZ", continent: "アフリカ", capital: "ムババーネ",       lat: -26.3, lng: 31.1, feature: "アフリカ南部の小さな王国だよ" },
+    { name: "エチオピア",           cc: "ET", continent: "アフリカ", capital: "アディスアベバ",   lat: 9, lng: 38.7, feature: "コーヒー発祥の地だよ" },
+    { name: "ガボン",               cc: "GA", continent: "アフリカ", capital: "リーブルビル",     lat: 0.4, lng: 9.5, feature: "熱帯雨林が広がる国だよ" },
+    { name: "ガンビア",             cc: "GM", continent: "アフリカ", capital: "バンジュール",     lat: 13.5, lng: -16.6, feature: "アフリカでいちばん小さい国の一つだよ" },
+    { name: "ガーナ",               cc: "GH", continent: "アフリカ", capital: "アクラ",           lat: 5.6, lng: -0.2, feature: "カカオとチョコレートの国だよ" },
+    { name: "ギニア",               cc: "GN", continent: "アフリカ", capital: "コナクリ",         lat: 9.5, lng: -13.7, feature: "西アフリカの国だよ" },
+    { name: "ギニアビサウ",         cc: "GW", continent: "アフリカ", capital: "ビサウ",           lat: 11.9, lng: -15.6, feature: "西アフリカの小さな国だよ" },
+    { name: "ケニア",               cc: "KE", continent: "アフリカ", capital: "ナイロビ",         lat: -1.3, lng: 36.8, feature: "マラソン選手が強い国だよ" },
+    { name: "レソト",               cc: "LS", continent: "アフリカ", capital: "マセル",           lat: -29.3, lng: 27.5, feature: "南アフリカにかこまれた山の国だよ" },
+    { name: "リベリア",             cc: "LR", continent: "アフリカ", capital: "モンロビア",       lat: 6.3, lng: -10.8, feature: "アフリカ最古の共和国のひとつだよ" },
+    { name: "リビア",               cc: "LY", continent: "アフリカ", capital: "トリポリ",         lat: 32.9, lng: 13.2, feature: "地中海に面した石油の国だよ" },
+    { name: "マダガスカル",         cc: "MG", continent: "アフリカ", capital: "アンタナナリボ",   lat: -18.9, lng: 47.5, feature: "めずらしい動物がたくさんいる島だよ" },
+    { name: "マラウイ",             cc: "MW", continent: "アフリカ", capital: "リロングウェ",     lat: -14, lng: 33.8, feature: "『アフリカのあたたかい心』と呼ばれるよ" },
+    { name: "マリ",                 cc: "ML", continent: "アフリカ", capital: "バマコ",           lat: 12.7, lng: -8, feature: "サハラ砂漠が広がる内陸国だよ" },
+    { name: "モーリタニア",         cc: "MR", continent: "アフリカ", capital: "ヌアクショット",   lat: 18.1, lng: -16, feature: "砂漠が国土の多くをしめる国だよ" },
+    { name: "モーリシャス",         cc: "MU", continent: "アフリカ", capital: "ポートルイス",     lat: -20.2, lng: 57.5, feature: "インド洋にうかぶリゾートの島だよ" },
+    { name: "モロッコ",             cc: "MA", continent: "アフリカ", capital: "ラバト",           lat: 34, lng: -6.8, feature: "タジン料理やサハラ砂漠で有名だよ" },
+    { name: "モザンビーク",         cc: "MZ", continent: "アフリカ", capital: "マプト",           lat: -25.9, lng: 32.6, feature: "インド洋に面した国だよ" },
+    { name: "ナミビア",             cc: "NA", continent: "アフリカ", capital: "ウィントフック",   lat: -22.6, lng: 17.1, feature: "世界最古の砂漠がある国だよ" },
+    { name: "ニジェール",           cc: "NE", continent: "アフリカ", capital: "ニアメ",           lat: 13.5, lng: 2.1, feature: "サハラ砂漠が広がる内陸国だよ" },
+    { name: "ナイジェリア",         cc: "NG", continent: "アフリカ", capital: "アブジャ",         lat: 9.1, lng: 7.5, feature: "アフリカでいちばん人口が多い国だよ" },
+    { name: "ルワンダ",             cc: "RW", continent: "アフリカ", capital: "キガリ",           lat: -2, lng: 30.1, feature: "『千の丘の国』と呼ばれるよ" },
+    { name: "サントメ・プリンシペ", cc: "ST", continent: "アフリカ", capital: "サントメ",         lat: 0.3, lng: 6.7, feature: "アフリカ最小の国の一つだよ" },
+    { name: "セネガル",             cc: "SN", continent: "アフリカ", capital: "ダカール",         lat: 14.7, lng: -17.5, feature: "アフリカ大陸のいちばん西にあるよ" },
+    { name: "セーシェル",           cc: "SC", continent: "アフリカ", capital: "ビクトリア",       lat: -4.6, lng: 55.5, feature: "インド洋にうかぶ美しい島国だよ" },
+    { name: "シエラレオネ",         cc: "SL", continent: "アフリカ", capital: "フリータウン",     lat: 8.5, lng: -13.2, feature: "西アフリカの国だよ" },
+    { name: "ソマリア",             cc: "SO", continent: "アフリカ", capital: "モガディシュ",     lat: 2, lng: 45.3, feature: "『アフリカの角』と呼ばれる場所にあるよ" },
+    { name: "南アフリカ",           cc: "ZA", continent: "アフリカ", capital: "プレトリア",       lat: -25.7, lng: 28.2, feature: "ライオンなど野生動物が多いよ" },
+    { name: "南スーダン",           cc: "SS", continent: "アフリカ", capital: "ジュバ",           lat: 4.9, lng: 31.6, feature: "2011年に生まれた新しい国だよ" },
+    { name: "スーダン",             cc: "SD", continent: "アフリカ", capital: "ハルツーム",       lat: 15.5, lng: 32.5, feature: "ナイル川が流れる国だよ" },
+    { name: "タンザニア",           cc: "TZ", continent: "アフリカ", capital: "ドドマ",           lat: -6.2, lng: 35.7, feature: "キリマンジャロ山がある国だよ" },
+    { name: "トーゴ",               cc: "TG", continent: "アフリカ", capital: "ロメ",             lat: 6.1, lng: 1.2, feature: "西アフリカの細長い国だよ" },
+    { name: "チュニジア",           cc: "TN", continent: "アフリカ", capital: "チュニス",         lat: 36.8, lng: 10.2, feature: "アフリカ大陸でいちばん北にある国だよ" },
+    { name: "ウガンダ",             cc: "UG", continent: "アフリカ", capital: "カンパラ",         lat: 0.3, lng: 32.6, feature: "『アフリカの真珠』と呼ばれるよ" },
+    { name: "ザンビア",             cc: "ZM", continent: "アフリカ", capital: "ルサカ",           lat: -15.4, lng: 28.3, feature: "ビクトリアの滝がある国だよ" },
+    { name: "ジンバブエ",           cc: "ZW", continent: "アフリカ", capital: "ハラレ",           lat: -17.8, lng: 31.1, feature: "ビクトリアの滝で有名な国だよ" },
 
     // ---- アジア (46) ----
-    { name: "アフガニスタン",       cc: "AF", continent: "アジア", capital: "カブール",           feature: "高い山に囲まれた国だよ" },
-    { name: "アルメニア",           cc: "AM", continent: "アジア", capital: "エレバン",           feature: "コーカサス地方の国だよ" },
-    { name: "アゼルバイジャン",     cc: "AZ", continent: "アジア", capital: "バクー",             feature: "石油がとれるカスピ海沿岸の国だよ" },
-    { name: "バーレーン",           cc: "BH", continent: "アジア", capital: "マナーマ",           feature: "ペルシャ湾にうかぶ島国だよ" },
-    { name: "バングラデシュ",       cc: "BD", continent: "アジア", capital: "ダッカ",             feature: "大きな川が流れる人口の多い国だよ" },
-    { name: "ブータン",             cc: "BT", continent: "アジア", capital: "ティンプー",         feature: "『幸福度』を大切にする国だよ" },
-    { name: "ブルネイ",             cc: "BN", continent: "アジア", capital: "バンダルスリブガワン", feature: "石油でゆたかな小さな国だよ" },
-    { name: "カンボジア",           cc: "KH", continent: "アジア", capital: "プノンペン",         feature: "アンコールワットがある国だよ" },
-    { name: "中国",                 cc: "CN", continent: "アジア", capital: "北京",               feature: "万里の長城がある国だよ" },
-    { name: "ジョージア",           cc: "GE", continent: "アジア", capital: "トビリシ",           feature: "ワイン発祥の地といわれるよ" },
-    { name: "インド",               cc: "IN", continent: "アジア", capital: "ニューデリー",       feature: "タージ・マハルがあるよ" },
-    { name: "インドネシア",         cc: "ID", continent: "アジア", capital: "ジャカルタ",         feature: "島がとてもたくさんある国だよ" },
-    { name: "イラン",               cc: "IR", continent: "アジア", capital: "テヘラン",           feature: "昔ペルシャと呼ばれた国だよ" },
-    { name: "イラク",               cc: "IQ", continent: "アジア", capital: "バグダッド",         feature: "チグリス・ユーフラテス川が流れる国だよ" },
-    { name: "イスラエル",           cc: "IL", continent: "アジア", capital: "エルサレム",         feature: "地中海に面した国だよ" },
-    { name: "日本",                 cc: "JP", continent: "アジア", capital: "東京",               feature: "富士山やお寿司で有名だよ" },
-    { name: "ヨルダン",             cc: "JO", continent: "アジア", capital: "アンマン",           feature: "世界遺産ペトラ遺跡がある国だよ" },
-    { name: "カザフスタン",         cc: "KZ", continent: "アジア", capital: "アスタナ",           feature: "中央アジアでいちばん面積が広い国だよ" },
-    { name: "クウェート",           cc: "KW", continent: "アジア", capital: "クウェート",         feature: "石油がたくさんとれる国だよ" },
-    { name: "キルギス",             cc: "KG", continent: "アジア", capital: "ビシュケク",         feature: "中央アジアの山が多い国だよ" },
-    { name: "ラオス",               cc: "LA", continent: "アジア", capital: "ビエンチャン",       feature: "海のない内陸の国だよ" },
-    { name: "レバノン",             cc: "LB", continent: "アジア", capital: "ベイルート",         feature: "地中海に面した小さな国だよ" },
-    { name: "マレーシア",           cc: "MY", continent: "アジア", capital: "クアラルンプール",   feature: "ペトロナスツインタワーがあるよ" },
-    { name: "モルディブ",           cc: "MV", continent: "アジア", capital: "マレ",               feature: "インド洋にうかぶ美しいリゾートの島国だよ" },
-    { name: "モンゴル",             cc: "MN", continent: "アジア", capital: "ウランバートル",     feature: "広い草原と遊牧民の国だよ" },
-    { name: "ミャンマー",           cc: "MM", continent: "アジア", capital: "ネピドー",           feature: "たくさんの仏教寺院がある国だよ" },
-    { name: "ネパール",             cc: "NP", continent: "アジア", capital: "カトマンズ",         feature: "世界一高いエベレスト山がある国だよ" },
-    { name: "北朝鮮",               cc: "KP", continent: "アジア", capital: "ピョンヤン",         feature: "朝鮮半島の北がわにある国だよ" },
-    { name: "オマーン",             cc: "OM", continent: "アジア", capital: "マスカット",         feature: "アラビア半島の東はしにある国だよ" },
-    { name: "パキスタン",           cc: "PK", continent: "アジア", capital: "イスラマバード",     feature: "インダス文明が生まれた国だよ" },
-    { name: "フィリピン",           cc: "PH", continent: "アジア", capital: "マニラ",             feature: "島がたくさんある南の国だよ" },
-    { name: "カタール",             cc: "QA", continent: "アジア", capital: "ドーハ",             feature: "ペルシャ湾にせり出した半島の国だよ" },
-    { name: "サウジアラビア",       cc: "SA", continent: "アジア", capital: "リヤド",             feature: "石油がたくさんとれる国だよ" },
-    { name: "シンガポール",         cc: "SG", continent: "アジア", capital: "シンガポール",       feature: "マーライオンがある小さな国だよ" },
-    { name: "韓国",                 cc: "KR", continent: "アジア", capital: "ソウル",             feature: "キムチが有名な国だよ" },
-    { name: "スリランカ",           cc: "LK", continent: "アジア", capital: "コロンボ",           feature: "紅茶の生産で有名な島国だよ" },
-    { name: "シリア",               cc: "SY", continent: "アジア", capital: "ダマスカス",         feature: "世界最古の都市の一つがある国だよ" },
-    { name: "タジキスタン",         cc: "TJ", continent: "アジア", capital: "ドゥシャンベ",       feature: "中央アジアの山が多い国だよ" },
-    { name: "タイ",                 cc: "TH", continent: "アジア", capital: "バンコク",           feature: "『ほほえみの国』と呼ばれるよ" },
-    { name: "東ティモール",         cc: "TL", continent: "アジア", capital: "ディリ",             feature: "21世紀に生まれた新しい国だよ" },
-    { name: "トルコ",               cc: "TR", continent: "アジア・ヨーロッパ", capital: "アンカラ", feature: "アジアとヨーロッパをつなぐ国だよ" },
-    { name: "トルクメニスタン",     cc: "TM", continent: "アジア", capital: "アシガバット",       feature: "中央アジアの砂漠が広い国だよ" },
-    { name: "アラブ首長国連邦",     cc: "AE", continent: "アジア", capital: "アブダビ",           feature: "高いビルが立ちならぶ国だよ" },
-    { name: "ウズベキスタン",       cc: "UZ", continent: "アジア", capital: "タシケント",         feature: "シルクロードの国だよ" },
-    { name: "ベトナム",             cc: "VN", continent: "アジア", capital: "ハノイ",             feature: "フォーというめんりょうりが有名だよ" },
-    { name: "イエメン",             cc: "YE", continent: "アジア", capital: "サヌア",             feature: "アラビア半島の南にある国だよ" },
+    { name: "アフガニスタン",       cc: "AF", continent: "アジア", capital: "カブール",           lat: 34.5, lng: 69.2, feature: "高い山に囲まれた国だよ" },
+    { name: "アルメニア",           cc: "AM", continent: "アジア", capital: "エレバン",           lat: 40.2, lng: 44.5, feature: "コーカサス地方の国だよ" },
+    { name: "アゼルバイジャン",     cc: "AZ", continent: "アジア", capital: "バクー",             lat: 40.4, lng: 49.9, feature: "石油がとれるカスピ海沿岸の国だよ" },
+    { name: "バーレーン",           cc: "BH", continent: "アジア", capital: "マナーマ",           lat: 26.2, lng: 50.6, feature: "ペルシャ湾にうかぶ島国だよ" },
+    { name: "バングラデシュ",       cc: "BD", continent: "アジア", capital: "ダッカ",             lat: 23.8, lng: 90.4, feature: "大きな川が流れる人口の多い国だよ" },
+    { name: "ブータン",             cc: "BT", continent: "アジア", capital: "ティンプー",         lat: 27.5, lng: 89.6, feature: "『幸福度』を大切にする国だよ" },
+    { name: "ブルネイ",             cc: "BN", continent: "アジア", capital: "バンダルスリブガワン", lat: 4.9, lng: 114.9, feature: "石油でゆたかな小さな国だよ" },
+    { name: "カンボジア",           cc: "KH", continent: "アジア", capital: "プノンペン",         lat: 11.6, lng: 104.9, feature: "アンコールワットがある国だよ" },
+    { name: "中国",                 cc: "CN", continent: "アジア", capital: "北京",               lat: 39.9, lng: 116.4, feature: "万里の長城がある国だよ" },
+    { name: "ジョージア",           cc: "GE", continent: "アジア", capital: "トビリシ",           lat: 41.7, lng: 44.8, feature: "ワイン発祥の地といわれるよ" },
+    { name: "インド",               cc: "IN", continent: "アジア", capital: "ニューデリー",       lat: 28.6, lng: 77.2, feature: "タージ・マハルがあるよ" },
+    { name: "インドネシア",         cc: "ID", continent: "アジア", capital: "ジャカルタ",         lat: -6.2, lng: 106.8, feature: "島がとてもたくさんある国だよ" },
+    { name: "イラン",               cc: "IR", continent: "アジア", capital: "テヘラン",           lat: 35.7, lng: 51.4, feature: "昔ペルシャと呼ばれた国だよ" },
+    { name: "イラク",               cc: "IQ", continent: "アジア", capital: "バグダッド",         lat: 33.3, lng: 44.4, feature: "チグリス・ユーフラテス川が流れる国だよ" },
+    { name: "イスラエル",           cc: "IL", continent: "アジア", capital: "エルサレム",         lat: 31.8, lng: 35.2, feature: "地中海に面した国だよ" },
+    { name: "日本",                 cc: "JP", continent: "アジア", capital: "東京",               lat: 35.7, lng: 139.7, feature: "富士山やお寿司で有名だよ" },
+    { name: "ヨルダン",             cc: "JO", continent: "アジア", capital: "アンマン",           lat: 32, lng: 35.9, feature: "世界遺産ペトラ遺跡がある国だよ" },
+    { name: "カザフスタン",         cc: "KZ", continent: "アジア", capital: "アスタナ",           lat: 51.2, lng: 71.4, feature: "中央アジアでいちばん面積が広い国だよ" },
+    { name: "クウェート",           cc: "KW", continent: "アジア", capital: "クウェート",         lat: 29.4, lng: 48, feature: "石油がたくさんとれる国だよ" },
+    { name: "キルギス",             cc: "KG", continent: "アジア", capital: "ビシュケク",         lat: 42.9, lng: 74.6, feature: "中央アジアの山が多い国だよ" },
+    { name: "ラオス",               cc: "LA", continent: "アジア", capital: "ビエンチャン",       lat: 18, lng: 102.6, feature: "海のない内陸の国だよ" },
+    { name: "レバノン",             cc: "LB", continent: "アジア", capital: "ベイルート",         lat: 33.9, lng: 35.5, feature: "地中海に面した小さな国だよ" },
+    { name: "マレーシア",           cc: "MY", continent: "アジア", capital: "クアラルンプール",   lat: 3.1, lng: 101.7, feature: "ペトロナスツインタワーがあるよ" },
+    { name: "モルディブ",           cc: "MV", continent: "アジア", capital: "マレ",               lat: 4.2, lng: 73.5, feature: "インド洋にうかぶ美しいリゾートの島国だよ" },
+    { name: "モンゴル",             cc: "MN", continent: "アジア", capital: "ウランバートル",     lat: 47.9, lng: 106.9, feature: "広い草原と遊牧民の国だよ" },
+    { name: "ミャンマー",           cc: "MM", continent: "アジア", capital: "ネピドー",           lat: 19.8, lng: 96.1, feature: "たくさんの仏教寺院がある国だよ" },
+    { name: "ネパール",             cc: "NP", continent: "アジア", capital: "カトマンズ",         lat: 27.7, lng: 85.3, feature: "世界一高いエベレスト山がある国だよ" },
+    { name: "北朝鮮",               cc: "KP", continent: "アジア", capital: "ピョンヤン",         lat: 39, lng: 125.8, feature: "朝鮮半島の北がわにある国だよ" },
+    { name: "オマーン",             cc: "OM", continent: "アジア", capital: "マスカット",         lat: 23.6, lng: 58.6, feature: "アラビア半島の東はしにある国だよ" },
+    { name: "パキスタン",           cc: "PK", continent: "アジア", capital: "イスラマバード",     lat: 33.7, lng: 73.1, feature: "インダス文明が生まれた国だよ" },
+    { name: "フィリピン",           cc: "PH", continent: "アジア", capital: "マニラ",             lat: 14.6, lng: 121, feature: "島がたくさんある南の国だよ" },
+    { name: "カタール",             cc: "QA", continent: "アジア", capital: "ドーハ",             lat: 25.3, lng: 51.5, feature: "ペルシャ湾にせり出した半島の国だよ" },
+    { name: "サウジアラビア",       cc: "SA", continent: "アジア", capital: "リヤド",             lat: 24.6, lng: 46.7, feature: "石油がたくさんとれる国だよ" },
+    { name: "シンガポール",         cc: "SG", continent: "アジア", capital: "シンガポール",       lat: 1.3, lng: 103.8, feature: "マーライオンがある小さな国だよ" },
+    { name: "韓国",                 cc: "KR", continent: "アジア", capital: "ソウル",             lat: 37.6, lng: 127, feature: "キムチが有名な国だよ" },
+    { name: "スリランカ",           cc: "LK", continent: "アジア", capital: "コロンボ",           lat: 6.9, lng: 79.9, feature: "紅茶の生産で有名な島国だよ" },
+    { name: "シリア",               cc: "SY", continent: "アジア", capital: "ダマスカス",         lat: 33.5, lng: 36.3, feature: "世界最古の都市の一つがある国だよ" },
+    { name: "タジキスタン",         cc: "TJ", continent: "アジア", capital: "ドゥシャンベ",       lat: 38.6, lng: 68.8, feature: "中央アジアの山が多い国だよ" },
+    { name: "タイ",                 cc: "TH", continent: "アジア", capital: "バンコク",           lat: 13.8, lng: 100.5, feature: "『ほほえみの国』と呼ばれるよ" },
+    { name: "東ティモール",         cc: "TL", continent: "アジア", capital: "ディリ",             lat: -8.6, lng: 125.6, feature: "21世紀に生まれた新しい国だよ" },
+    { name: "トルコ",               cc: "TR", continent: "アジア・ヨーロッパ", capital: "アンカラ", lat: 39.9, lng: 32.9, feature: "アジアとヨーロッパをつなぐ国だよ" },
+    { name: "トルクメニスタン",     cc: "TM", continent: "アジア", capital: "アシガバット",       lat: 38, lng: 58.4, feature: "中央アジアの砂漠が広い国だよ" },
+    { name: "アラブ首長国連邦",     cc: "AE", continent: "アジア", capital: "アブダビ",           lat: 24.5, lng: 54.4, feature: "高いビルが立ちならぶ国だよ" },
+    { name: "ウズベキスタン",       cc: "UZ", continent: "アジア", capital: "タシケント",         lat: 41.3, lng: 69.2, feature: "シルクロードの国だよ" },
+    { name: "ベトナム",             cc: "VN", continent: "アジア", capital: "ハノイ",             lat: 21, lng: 105.9, feature: "フォーというめんりょうりが有名だよ" },
+    { name: "イエメン",             cc: "YE", continent: "アジア", capital: "サヌア",             lat: 15.4, lng: 44.2, feature: "アラビア半島の南にある国だよ" },
 
     // ---- ヨーロッパ (44) ----
-    { name: "アルバニア",           cc: "AL", continent: "ヨーロッパ", capital: "ティラナ",         feature: "バルカン半島にある国だよ" },
-    { name: "アンドラ",             cc: "AD", continent: "ヨーロッパ", capital: "アンドラ・ラ・ベリャ", feature: "フランスとスペインの間にある小さな国だよ" },
-    { name: "オーストリア",         cc: "AT", continent: "ヨーロッパ", capital: "ウィーン",         feature: "『音楽の都』と呼ばれる国だよ" },
-    { name: "ベラルーシ",           cc: "BY", continent: "ヨーロッパ", capital: "ミンスク",         feature: "東ヨーロッパの内陸国だよ" },
-    { name: "ベルギー",             cc: "BE", continent: "ヨーロッパ", capital: "ブリュッセル",     feature: "チョコレートとワッフルが有名だよ" },
-    { name: "ボスニア・ヘルツェゴビナ", cc: "BA", continent: "ヨーロッパ", capital: "サラエボ",     feature: "バルカン半島にある国だよ" },
-    { name: "ブルガリア",           cc: "BG", continent: "ヨーロッパ", capital: "ソフィア",         feature: "ヨーグルトが有名な国だよ" },
-    { name: "クロアチア",           cc: "HR", continent: "ヨーロッパ", capital: "ザグレブ",         feature: "美しい海岸線が人気の国だよ" },
-    { name: "キプロス",             cc: "CY", continent: "ヨーロッパ", capital: "ニコシア",         feature: "地中海にうかぶ島国だよ" },
-    { name: "チェコ",               cc: "CZ", continent: "ヨーロッパ", capital: "プラハ",           feature: "『百塔の都』と呼ばれる国だよ" },
-    { name: "デンマーク",           cc: "DK", continent: "ヨーロッパ", capital: "コペンハーゲン",   feature: "人魚姫のぞうがある国だよ" },
-    { name: "エストニア",           cc: "EE", continent: "ヨーロッパ", capital: "タリン",           feature: "バルト海に面した国だよ" },
-    { name: "フィンランド",         cc: "FI", continent: "ヨーロッパ", capital: "ヘルシンキ",       feature: "サンタクロースのふるさとだよ" },
-    { name: "フランス",             cc: "FR", continent: "ヨーロッパ", capital: "パリ",             feature: "エッフェル塔があるよ" },
-    { name: "ドイツ",               cc: "DE", continent: "ヨーロッパ", capital: "ベルリン",         feature: "サッカーがとても強い国だよ" },
-    { name: "ギリシャ",             cc: "GR", continent: "ヨーロッパ", capital: "アテネ",           feature: "オリンピック発祥の地だよ" },
-    { name: "ハンガリー",           cc: "HU", continent: "ヨーロッパ", capital: "ブダペスト",       feature: "ドナウ川が流れる美しい町の国だよ" },
-    { name: "アイスランド",         cc: "IS", continent: "ヨーロッパ", capital: "レイキャビク",     feature: "火山と温泉が多い国だよ" },
-    { name: "アイルランド",         cc: "IE", continent: "ヨーロッパ", capital: "ダブリン",         feature: "緑豊かで妖精の伝説がある国だよ" },
-    { name: "イタリア",             cc: "IT", continent: "ヨーロッパ", capital: "ローマ",           feature: "ピザやパスタが生まれた国だよ" },
-    { name: "ラトビア",             cc: "LV", continent: "ヨーロッパ", capital: "リガ",             feature: "バルト三国のひとつだよ" },
-    { name: "リヒテンシュタイン",   cc: "LI", continent: "ヨーロッパ", capital: "ファドゥーツ",     feature: "アルプスにある小さな国だよ" },
-    { name: "リトアニア",           cc: "LT", continent: "ヨーロッパ", capital: "ビリニュス",       feature: "バルト三国のひとつだよ" },
-    { name: "ルクセンブルク",       cc: "LU", continent: "ヨーロッパ", capital: "ルクセンブルク",   feature: "ヨーロッパでも有数の小さな国だよ" },
-    { name: "マルタ",               cc: "MT", continent: "ヨーロッパ", capital: "バレッタ",         feature: "地中海にうかぶ小さな島国だよ" },
-    { name: "モルドバ",             cc: "MD", continent: "ヨーロッパ", capital: "キシナウ",         feature: "ワイン作りがさかんな国だよ" },
-    { name: "モナコ",               cc: "MC", continent: "ヨーロッパ", capital: "モナコ",           feature: "世界で2番目に小さな国だよ" },
-    { name: "モンテネグロ",         cc: "ME", continent: "ヨーロッパ", capital: "ポドゴリツァ",     feature: "アドリア海に面した国だよ" },
-    { name: "オランダ",             cc: "NL", continent: "ヨーロッパ", capital: "アムステルダム",   feature: "風車とチューリップの国だよ" },
-    { name: "北マケドニア",         cc: "MK", continent: "ヨーロッパ", capital: "スコピエ",         feature: "バルカン半島の内陸国だよ" },
-    { name: "ノルウェー",           cc: "NO", continent: "ヨーロッパ", capital: "オスロ",           feature: "フィヨルドという入り江が有名だよ" },
-    { name: "ポーランド",           cc: "PL", continent: "ヨーロッパ", capital: "ワルシャワ",       feature: "作曲家ショパンが生まれた国だよ" },
-    { name: "ポルトガル",           cc: "PT", continent: "ヨーロッパ", capital: "リスボン",         feature: "大航海時代で有名な国だよ" },
-    { name: "ルーマニア",           cc: "RO", continent: "ヨーロッパ", capital: "ブカレスト",       feature: "ドラキュラ伝説で有名な国だよ" },
-    { name: "ロシア",               cc: "RU", continent: "ヨーロッパ・アジア", capital: "モスクワ", feature: "世界でいちばん面積が広い国だよ" },
-    { name: "サンマリノ",           cc: "SM", continent: "ヨーロッパ", capital: "サンマリノ",       feature: "世界でいちばん古い共和国だよ" },
-    { name: "セルビア",             cc: "RS", continent: "ヨーロッパ", capital: "ベオグラード",     feature: "バルカン半島にある国だよ" },
-    { name: "スロバキア",           cc: "SK", continent: "ヨーロッパ", capital: "ブラチスラバ",     feature: "中央ヨーロッパの国だよ" },
-    { name: "スロベニア",           cc: "SI", continent: "ヨーロッパ", capital: "リュブリャナ",     feature: "アルプスと海の両方がある国だよ" },
-    { name: "スペイン",             cc: "ES", continent: "ヨーロッパ", capital: "マドリード",       feature: "情熱的なフラメンコの国だよ" },
-    { name: "スウェーデン",         cc: "SE", continent: "ヨーロッパ", capital: "ストックホルム",   feature: "家具のブランドで有名な国だよ" },
-    { name: "スイス",               cc: "CH", continent: "ヨーロッパ", capital: "ベルン",           feature: "アルプスの山とチョコレートで有名だよ" },
-    { name: "ウクライナ",           cc: "UA", continent: "ヨーロッパ", capital: "キーウ",           feature: "ヨーロッパでも面積が広い国だよ" },
-    { name: "イギリス",             cc: "GB", continent: "ヨーロッパ", capital: "ロンドン",         feature: "ビッグベンや紅茶で有名だよ" },
+    { name: "アルバニア",           cc: "AL", continent: "ヨーロッパ", capital: "ティラナ",         lat: 41.3, lng: 19.8, feature: "バルカン半島にある国だよ" },
+    { name: "アンドラ",             cc: "AD", continent: "ヨーロッパ", capital: "アンドラ・ラ・ベリャ", lat: 42.5, lng: 1.5, feature: "フランスとスペインの間にある小さな国だよ" },
+    { name: "オーストリア",         cc: "AT", continent: "ヨーロッパ", capital: "ウィーン",         lat: 48.2, lng: 16.4, feature: "『音楽の都』と呼ばれる国だよ" },
+    { name: "ベラルーシ",           cc: "BY", continent: "ヨーロッパ", capital: "ミンスク",         lat: 53.9, lng: 27.6, feature: "東ヨーロッパの内陸国だよ" },
+    { name: "ベルギー",             cc: "BE", continent: "ヨーロッパ", capital: "ブリュッセル",     lat: 50.9, lng: 4.4, feature: "チョコレートとワッフルが有名だよ" },
+    { name: "ボスニア・ヘルツェゴビナ", cc: "BA", continent: "ヨーロッパ", capital: "サラエボ",     lat: 43.9, lng: 18.4, feature: "バルカン半島にある国だよ" },
+    { name: "ブルガリア",           cc: "BG", continent: "ヨーロッパ", capital: "ソフィア",         lat: 42.7, lng: 23.3, feature: "ヨーグルトが有名な国だよ" },
+    { name: "クロアチア",           cc: "HR", continent: "ヨーロッパ", capital: "ザグレブ",         lat: 45.8, lng: 16, feature: "美しい海岸線が人気の国だよ" },
+    { name: "キプロス",             cc: "CY", continent: "ヨーロッパ", capital: "ニコシア",         lat: 35.2, lng: 33.4, feature: "地中海にうかぶ島国だよ" },
+    { name: "チェコ",               cc: "CZ", continent: "ヨーロッパ", capital: "プラハ",           lat: 50.1, lng: 14.4, feature: "『百塔の都』と呼ばれる国だよ" },
+    { name: "デンマーク",           cc: "DK", continent: "ヨーロッパ", capital: "コペンハーゲン",   lat: 55.7, lng: 12.6, feature: "人魚姫のぞうがある国だよ" },
+    { name: "エストニア",           cc: "EE", continent: "ヨーロッパ", capital: "タリン",           lat: 59.4, lng: 24.8, feature: "バルト海に面した国だよ" },
+    { name: "フィンランド",         cc: "FI", continent: "ヨーロッパ", capital: "ヘルシンキ",       lat: 60.2, lng: 24.9, feature: "サンタクロースのふるさとだよ" },
+    { name: "フランス",             cc: "FR", continent: "ヨーロッパ", capital: "パリ",             lat: 48.9, lng: 2.3, feature: "エッフェル塔があるよ" },
+    { name: "ドイツ",               cc: "DE", continent: "ヨーロッパ", capital: "ベルリン",         lat: 52.5, lng: 13.4, feature: "サッカーがとても強い国だよ" },
+    { name: "ギリシャ",             cc: "GR", continent: "ヨーロッパ", capital: "アテネ",           lat: 38, lng: 23.7, feature: "オリンピック発祥の地だよ" },
+    { name: "ハンガリー",           cc: "HU", continent: "ヨーロッパ", capital: "ブダペスト",       lat: 47.5, lng: 19, feature: "ドナウ川が流れる美しい町の国だよ" },
+    { name: "アイスランド",         cc: "IS", continent: "ヨーロッパ", capital: "レイキャビク",     lat: 64.1, lng: -21.9, feature: "火山と温泉が多い国だよ" },
+    { name: "アイルランド",         cc: "IE", continent: "ヨーロッパ", capital: "ダブリン",         lat: 53.3, lng: -6.3, feature: "緑豊かで妖精の伝説がある国だよ" },
+    { name: "イタリア",             cc: "IT", continent: "ヨーロッパ", capital: "ローマ",           lat: 41.9, lng: 12.5, feature: "ピザやパスタが生まれた国だよ" },
+    { name: "ラトビア",             cc: "LV", continent: "ヨーロッパ", capital: "リガ",             lat: 57, lng: 24.1, feature: "バルト三国のひとつだよ" },
+    { name: "リヒテンシュタイン",   cc: "LI", continent: "ヨーロッパ", capital: "ファドゥーツ",     lat: 47.1, lng: 9.5, feature: "アルプスにある小さな国だよ" },
+    { name: "リトアニア",           cc: "LT", continent: "ヨーロッパ", capital: "ビリニュス",       lat: 54.7, lng: 25.3, feature: "バルト三国のひとつだよ" },
+    { name: "ルクセンブルク",       cc: "LU", continent: "ヨーロッパ", capital: "ルクセンブルク",   lat: 49.6, lng: 6.1, feature: "ヨーロッパでも有数の小さな国だよ" },
+    { name: "マルタ",               cc: "MT", continent: "ヨーロッパ", capital: "バレッタ",         lat: 35.9, lng: 14.5, feature: "地中海にうかぶ小さな島国だよ" },
+    { name: "モルドバ",             cc: "MD", continent: "ヨーロッパ", capital: "キシナウ",         lat: 47, lng: 28.9, feature: "ワイン作りがさかんな国だよ" },
+    { name: "モナコ",               cc: "MC", continent: "ヨーロッパ", capital: "モナコ",           lat: 43.7, lng: 7.4, feature: "世界で2番目に小さな国だよ" },
+    { name: "モンテネグロ",         cc: "ME", continent: "ヨーロッパ", capital: "ポドゴリツァ",     lat: 42.4, lng: 19.3, feature: "アドリア海に面した国だよ" },
+    { name: "オランダ",             cc: "NL", continent: "ヨーロッパ", capital: "アムステルダム",   lat: 52.4, lng: 4.9, feature: "風車とチューリップの国だよ" },
+    { name: "北マケドニア",         cc: "MK", continent: "ヨーロッパ", capital: "スコピエ",         lat: 42, lng: 21.4, feature: "バルカン半島の内陸国だよ" },
+    { name: "ノルウェー",           cc: "NO", continent: "ヨーロッパ", capital: "オスロ",           lat: 59.9, lng: 10.8, feature: "フィヨルドという入り江が有名だよ" },
+    { name: "ポーランド",           cc: "PL", continent: "ヨーロッパ", capital: "ワルシャワ",       lat: 52.2, lng: 21, feature: "作曲家ショパンが生まれた国だよ" },
+    { name: "ポルトガル",           cc: "PT", continent: "ヨーロッパ", capital: "リスボン",         lat: 38.7, lng: -9.1, feature: "大航海時代で有名な国だよ" },
+    { name: "ルーマニア",           cc: "RO", continent: "ヨーロッパ", capital: "ブカレスト",       lat: 44.4, lng: 26.1, feature: "ドラキュラ伝説で有名な国だよ" },
+    { name: "ロシア",               cc: "RU", continent: "ヨーロッパ・アジア", capital: "モスクワ", lat: 55.8, lng: 37.6, feature: "世界でいちばん面積が広い国だよ" },
+    { name: "サンマリノ",           cc: "SM", continent: "ヨーロッパ", capital: "サンマリノ",       lat: 43.9, lng: 12.5, feature: "世界でいちばん古い共和国だよ" },
+    { name: "セルビア",             cc: "RS", continent: "ヨーロッパ", capital: "ベオグラード",     lat: 44.8, lng: 20.5, feature: "バルカン半島にある国だよ" },
+    { name: "スロバキア",           cc: "SK", continent: "ヨーロッパ", capital: "ブラチスラバ",     lat: 48.1, lng: 17.1, feature: "中央ヨーロッパの国だよ" },
+    { name: "スロベニア",           cc: "SI", continent: "ヨーロッパ", capital: "リュブリャナ",     lat: 46.1, lng: 14.5, feature: "アルプスと海の両方がある国だよ" },
+    { name: "スペイン",             cc: "ES", continent: "ヨーロッパ", capital: "マドリード",       lat: 40.4, lng: -3.7, feature: "情熱的なフラメンコの国だよ" },
+    { name: "スウェーデン",         cc: "SE", continent: "ヨーロッパ", capital: "ストックホルム",   lat: 59.3, lng: 18.1, feature: "家具のブランドで有名な国だよ" },
+    { name: "スイス",               cc: "CH", continent: "ヨーロッパ", capital: "ベルン",           lat: 47, lng: 7.5, feature: "アルプスの山とチョコレートで有名だよ" },
+    { name: "ウクライナ",           cc: "UA", continent: "ヨーロッパ", capital: "キーウ",           lat: 50.5, lng: 30.5, feature: "ヨーロッパでも面積が広い国だよ" },
+    { name: "イギリス",             cc: "GB", continent: "ヨーロッパ", capital: "ロンドン",         lat: 51.5, lng: -0.1, feature: "ビッグベンや紅茶で有名だよ" },
 
     // ---- 北アメリカ (23) ----
-    { name: "アンティグア・バーブーダ", cc: "AG", continent: "北アメリカ", capital: "セントジョンズ", feature: "カリブ海にうかぶ島国だよ" },
-    { name: "バハマ",               cc: "BS", continent: "北アメリカ", capital: "ナッソー",         feature: "たくさんの島からなる国だよ" },
-    { name: "バルバドス",           cc: "BB", continent: "北アメリカ", capital: "ブリッジタウン",   feature: "カリブ海にうかぶ島国だよ" },
-    { name: "ベリーズ",             cc: "BZ", continent: "北アメリカ", capital: "ベルモパン",       feature: "大きなサンゴ礁がある国だよ" },
-    { name: "カナダ",               cc: "CA", continent: "北アメリカ", capital: "オタワ",           feature: "国旗にカエデの葉がついているよ" },
-    { name: "コスタリカ",           cc: "CR", continent: "北アメリカ", capital: "サンホセ",         feature: "豊かな自然を大切にする国だよ" },
-    { name: "キューバ",             cc: "CU", continent: "北アメリカ", capital: "ハバナ",           feature: "葉巻とサルサの国だよ" },
-    { name: "ドミニカ国",           cc: "DM", continent: "北アメリカ", capital: "ロゾー",           feature: "カリブ海の『自然の島』と呼ばれるよ" },
-    { name: "ドミニカ共和国",       cc: "DO", continent: "北アメリカ", capital: "サントドミンゴ",   feature: "野球がさかんな国だよ" },
-    { name: "エルサルバドル",       cc: "SV", continent: "北アメリカ", capital: "サンサルバドル",   feature: "中央アメリカでいちばん小さい国だよ" },
-    { name: "グレナダ",             cc: "GD", continent: "北アメリカ", capital: "セントジョージズ", feature: "『スパイスの島』と呼ばれるよ" },
-    { name: "グアテマラ",           cc: "GT", continent: "北アメリカ", capital: "グアテマラシティ", feature: "マヤ文明の遺跡がある国だよ" },
-    { name: "ハイチ",               cc: "HT", continent: "北アメリカ", capital: "ポルトープランス", feature: "カリブ海で最初に独立した国だよ" },
-    { name: "ホンジュラス",         cc: "HN", continent: "北アメリカ", capital: "テグシガルパ",     feature: "中央アメリカの国だよ" },
-    { name: "ジャマイカ",           cc: "JM", continent: "北アメリカ", capital: "キングストン",     feature: "陸上競技がとても強い国だよ" },
-    { name: "メキシコ",             cc: "MX", continent: "北アメリカ", capital: "メキシコシティ",   feature: "タコスが有名な国だよ" },
-    { name: "ニカラグア",           cc: "NI", continent: "北アメリカ", capital: "マナグア",         feature: "中央アメリカでいちばん面積が広い国だよ" },
-    { name: "パナマ",               cc: "PA", continent: "北アメリカ", capital: "パナマシティ",     feature: "大きな運河がある国だよ" },
-    { name: "セントクリストファー・ネービス", cc: "KN", continent: "北アメリカ", capital: "バセテール", feature: "カリブ海でいちばん小さな国だよ" },
-    { name: "セントルシア",         cc: "LC", continent: "北アメリカ", capital: "カストリーズ",     feature: "カリブ海にうかぶ美しい島国だよ" },
-    { name: "セントビンセント・グレナディーン諸島", cc: "VC", continent: "北アメリカ", capital: "キングスタウン", feature: "カリブ海にうかぶ島国だよ" },
-    { name: "トリニダード・トバゴ", cc: "TT", continent: "北アメリカ", capital: "ポートオブスペイン", feature: "スティールパン音楽で有名な国だよ" },
-    { name: "アメリカ",             cc: "US", continent: "北アメリカ", capital: "ワシントンD.C.",   feature: "自由の女神像があるよ" },
+    { name: "アンティグア・バーブーダ", cc: "AG", continent: "北アメリカ", capital: "セントジョンズ", lat: 17.1, lng: -61.8, feature: "カリブ海にうかぶ島国だよ" },
+    { name: "バハマ",               cc: "BS", continent: "北アメリカ", capital: "ナッソー",         lat: 25.1, lng: -77.4, feature: "たくさんの島からなる国だよ" },
+    { name: "バルバドス",           cc: "BB", continent: "北アメリカ", capital: "ブリッジタウン",   lat: 13.1, lng: -59.6, feature: "カリブ海にうかぶ島国だよ" },
+    { name: "ベリーズ",             cc: "BZ", continent: "北アメリカ", capital: "ベルモパン",       lat: 17.3, lng: -88.8, feature: "大きなサンゴ礁がある国だよ" },
+    { name: "カナダ",               cc: "CA", continent: "北アメリカ", capital: "オタワ",           lat: 45.4, lng: -75.7, feature: "国旗にカエデの葉がついているよ" },
+    { name: "コスタリカ",           cc: "CR", continent: "北アメリカ", capital: "サンホセ",         lat: 9.9, lng: -84.1, feature: "豊かな自然を大切にする国だよ" },
+    { name: "キューバ",             cc: "CU", continent: "北アメリカ", capital: "ハバナ",           lat: 23.1, lng: -82.4, feature: "葉巻とサルサの国だよ" },
+    { name: "ドミニカ国",           cc: "DM", continent: "北アメリカ", capital: "ロゾー",           lat: 15.3, lng: -61.4, feature: "カリブ海の『自然の島』と呼ばれるよ" },
+    { name: "ドミニカ共和国",       cc: "DO", continent: "北アメリカ", capital: "サントドミンゴ",   lat: 18.5, lng: -69.9, feature: "野球がさかんな国だよ" },
+    { name: "エルサルバドル",       cc: "SV", continent: "北アメリカ", capital: "サンサルバドル",   lat: 13.7, lng: -89.2, feature: "中央アメリカでいちばん小さい国だよ" },
+    { name: "グレナダ",             cc: "GD", continent: "北アメリカ", capital: "セントジョージズ", lat: 12.1, lng: -61.8, feature: "『スパイスの島』と呼ばれるよ" },
+    { name: "グアテマラ",           cc: "GT", continent: "北アメリカ", capital: "グアテマラシティ", lat: 14.6, lng: -90.5, feature: "マヤ文明の遺跡がある国だよ" },
+    { name: "ハイチ",               cc: "HT", continent: "北アメリカ", capital: "ポルトープランス", lat: 18.6, lng: -72.3, feature: "カリブ海で最初に独立した国だよ" },
+    { name: "ホンジュラス",         cc: "HN", continent: "北アメリカ", capital: "テグシガルパ",     lat: 14.1, lng: -87.2, feature: "中央アメリカの国だよ" },
+    { name: "ジャマイカ",           cc: "JM", continent: "北アメリカ", capital: "キングストン",     lat: 18, lng: -76.8, feature: "陸上競技がとても強い国だよ" },
+    { name: "メキシコ",             cc: "MX", continent: "北アメリカ", capital: "メキシコシティ",   lat: 19.4, lng: -99.1, feature: "タコスが有名な国だよ" },
+    { name: "ニカラグア",           cc: "NI", continent: "北アメリカ", capital: "マナグア",         lat: 12.1, lng: -86.2, feature: "中央アメリカでいちばん面積が広い国だよ" },
+    { name: "パナマ",               cc: "PA", continent: "北アメリカ", capital: "パナマシティ",     lat: 9, lng: -79.5, feature: "大きな運河がある国だよ" },
+    { name: "セントクリストファー・ネービス", cc: "KN", continent: "北アメリカ", capital: "バセテール", lat: 17.3, lng: -62.7, feature: "カリブ海でいちばん小さな国だよ" },
+    { name: "セントルシア",         cc: "LC", continent: "北アメリカ", capital: "カストリーズ",     lat: 14, lng: -61, feature: "カリブ海にうかぶ美しい島国だよ" },
+    { name: "セントビンセント・グレナディーン諸島", cc: "VC", continent: "北アメリカ", capital: "キングスタウン", lat: 13.2, lng: -61.2, feature: "カリブ海にうかぶ島国だよ" },
+    { name: "トリニダード・トバゴ", cc: "TT", continent: "北アメリカ", capital: "ポートオブスペイン", lat: 10.7, lng: -61.5, feature: "スティールパン音楽で有名な国だよ" },
+    { name: "アメリカ",             cc: "US", continent: "北アメリカ", capital: "ワシントンD.C.",   lat: 38.9, lng: -77, feature: "自由の女神像があるよ" },
 
     // ---- 南アメリカ (12) ----
-    { name: "アルゼンチン",         cc: "AR", continent: "南アメリカ", capital: "ブエノスアイレス", feature: "サッカーとタンゴの国だよ" },
-    { name: "ボリビア",             cc: "BO", continent: "南アメリカ", capital: "ラパス",           feature: "標高の高い場所にある国だよ" },
-    { name: "ブラジル",             cc: "BR", continent: "南アメリカ", capital: "ブラジリア",       feature: "サッカーとサンバの国だよ" },
-    { name: "チリ",                 cc: "CL", continent: "南アメリカ", capital: "サンティアゴ",     feature: "南北にとても細長い国だよ" },
-    { name: "コロンビア",           cc: "CO", continent: "南アメリカ", capital: "ボゴタ",           feature: "コーヒー豆の産地で有名な国だよ" },
-    { name: "エクアドル",           cc: "EC", continent: "南アメリカ", capital: "キト",             feature: "赤道が通る国だよ" },
-    { name: "ガイアナ",             cc: "GY", continent: "南アメリカ", capital: "ジョージタウン",   feature: "南アメリカで唯一英語を話す国だよ" },
-    { name: "パラグアイ",           cc: "PY", continent: "南アメリカ", capital: "アスンシオン",     feature: "南アメリカの内陸国だよ" },
-    { name: "ペルー",               cc: "PE", continent: "南アメリカ", capital: "リマ",             feature: "マチュピチュ遺跡がある国だよ" },
-    { name: "スリナム",             cc: "SR", continent: "南アメリカ", capital: "パラマリボ",       feature: "南アメリカでいちばん小さい国だよ" },
-    { name: "ウルグアイ",           cc: "UY", continent: "南アメリカ", capital: "モンテビデオ",     feature: "サッカーワールドカップ第1回の開催国だよ" },
-    { name: "ベネズエラ",           cc: "VE", continent: "南アメリカ", capital: "カラカス",         feature: "世界一高いアンヘルの滝がある国だよ" },
+    { name: "アルゼンチン",         cc: "AR", continent: "南アメリカ", capital: "ブエノスアイレス", lat: -34.6, lng: -58.4, feature: "サッカーとタンゴの国だよ" },
+    { name: "ボリビア",             cc: "BO", continent: "南アメリカ", capital: "ラパス",           lat: -16.5, lng: -68.2, feature: "標高の高い場所にある国だよ" },
+    { name: "ブラジル",             cc: "BR", continent: "南アメリカ", capital: "ブラジリア",       lat: -15.8, lng: -47.9, feature: "サッカーとサンバの国だよ" },
+    { name: "チリ",                 cc: "CL", continent: "南アメリカ", capital: "サンティアゴ",     lat: -33.5, lng: -70.7, feature: "南北にとても細長い国だよ" },
+    { name: "コロンビア",           cc: "CO", continent: "南アメリカ", capital: "ボゴタ",           lat: 4.7, lng: -74.1, feature: "コーヒー豆の産地で有名な国だよ" },
+    { name: "エクアドル",           cc: "EC", continent: "南アメリカ", capital: "キト",             lat: -0.2, lng: -78.5, feature: "赤道が通る国だよ" },
+    { name: "ガイアナ",             cc: "GY", continent: "南アメリカ", capital: "ジョージタウン",   lat: 6.8, lng: -58.2, feature: "南アメリカで唯一英語を話す国だよ" },
+    { name: "パラグアイ",           cc: "PY", continent: "南アメリカ", capital: "アスンシオン",     lat: -25.3, lng: -57.6, feature: "南アメリカの内陸国だよ" },
+    { name: "ペルー",               cc: "PE", continent: "南アメリカ", capital: "リマ",             lat: -12, lng: -77, feature: "マチュピチュ遺跡がある国だよ" },
+    { name: "スリナム",             cc: "SR", continent: "南アメリカ", capital: "パラマリボ",       lat: 5.9, lng: -55.2, feature: "南アメリカでいちばん小さい国だよ" },
+    { name: "ウルグアイ",           cc: "UY", continent: "南アメリカ", capital: "モンテビデオ",     lat: -34.9, lng: -56.2, feature: "サッカーワールドカップ第1回の開催国だよ" },
+    { name: "ベネズエラ",           cc: "VE", continent: "南アメリカ", capital: "カラカス",         lat: 10.5, lng: -66.9, feature: "世界一高いアンヘルの滝がある国だよ" },
 
     // ---- オセアニア (14) ----
-    { name: "オーストラリア",       cc: "AU", continent: "オセアニア", capital: "キャンベラ",       feature: "カンガルーやコアラがいるよ" },
-    { name: "フィジー",             cc: "FJ", continent: "オセアニア", capital: "スバ",             feature: "南太平洋にうかぶ美しい島国だよ" },
-    { name: "キリバス",             cc: "KI", continent: "オセアニア", capital: "タラワ",           feature: "世界でいちばん早く朝がくる国のひとつだよ" },
-    { name: "マーシャル諸島",       cc: "MH", continent: "オセアニア", capital: "マジュロ",         feature: "たくさんのサンゴ礁でできた国だよ" },
-    { name: "ミクロネシア連邦",     cc: "FM", continent: "オセアニア", capital: "パリキール",       feature: "太平洋にうかぶ島国だよ" },
-    { name: "ナウル",               cc: "NR", continent: "オセアニア", capital: "ヤレン",           feature: "世界でいちばん小さな島国のひとつだよ" },
-    { name: "ニュージーランド",     cc: "NZ", continent: "オセアニア", capital: "ウェリントン",     feature: "羊がたくさんいる国だよ" },
-    { name: "パラオ",               cc: "PW", continent: "オセアニア", capital: "マルキョク",       feature: "きれいな海でダイビングが人気の国だよ" },
-    { name: "パプアニューギニア",   cc: "PG", continent: "オセアニア", capital: "ポートモレスビー", feature: "数百の言語が話される国だよ" },
-    { name: "サモア",               cc: "WS", continent: "オセアニア", capital: "アピア",           feature: "南太平洋にうかぶ島国だよ" },
-    { name: "ソロモン諸島",         cc: "SB", continent: "オセアニア", capital: "ホニアラ",         feature: "数百の島からなる国だよ" },
-    { name: "トンガ",               cc: "TO", continent: "オセアニア", capital: "ヌクアロファ",     feature: "太平洋にうかぶ王国だよ" },
-    { name: "ツバル",               cc: "TV", continent: "オセアニア", capital: "フナフティ",       feature: "世界で4番目に小さな国だよ" },
-    { name: "バヌアツ",             cc: "VU", continent: "オセアニア", capital: "ポートビラ",       feature: "南太平洋にうかぶ火山の島国だよ" },
+    { name: "オーストラリア",       cc: "AU", continent: "オセアニア", capital: "キャンベラ",       lat: -35.3, lng: 149.1, feature: "カンガルーやコアラがいるよ" },
+    { name: "フィジー",             cc: "FJ", continent: "オセアニア", capital: "スバ",             lat: -18.1, lng: 178.4, feature: "南太平洋にうかぶ美しい島国だよ" },
+    { name: "キリバス",             cc: "KI", continent: "オセアニア", capital: "タラワ",           lat: 1.5, lng: 173, feature: "世界でいちばん早く朝がくる国のひとつだよ" },
+    { name: "マーシャル諸島",       cc: "MH", continent: "オセアニア", capital: "マジュロ",         lat: 7.1, lng: 171.2, feature: "たくさんのサンゴ礁でできた国だよ" },
+    { name: "ミクロネシア連邦",     cc: "FM", continent: "オセアニア", capital: "パリキール",       lat: 6.9, lng: 158.2, feature: "太平洋にうかぶ島国だよ" },
+    { name: "ナウル",               cc: "NR", continent: "オセアニア", capital: "ヤレン",           lat: -0.5, lng: 166.9, feature: "世界でいちばん小さな島国のひとつだよ" },
+    { name: "ニュージーランド",     cc: "NZ", continent: "オセアニア", capital: "ウェリントン",     lat: -41.3, lng: 174.8, feature: "羊がたくさんいる国だよ" },
+    { name: "パラオ",               cc: "PW", continent: "オセアニア", capital: "マルキョク",       lat: 7.5, lng: 134.6, feature: "きれいな海でダイビングが人気の国だよ" },
+    { name: "パプアニューギニア",   cc: "PG", continent: "オセアニア", capital: "ポートモレスビー", lat: -9.5, lng: 147.2, feature: "数百の言語が話される国だよ" },
+    { name: "サモア",               cc: "WS", continent: "オセアニア", capital: "アピア",           lat: -13.8, lng: -171.8, feature: "南太平洋にうかぶ島国だよ" },
+    { name: "ソロモン諸島",         cc: "SB", continent: "オセアニア", capital: "ホニアラ",         lat: -9.4, lng: 160, feature: "数百の島からなる国だよ" },
+    { name: "トンガ",               cc: "TO", continent: "オセアニア", capital: "ヌクアロファ",     lat: -21.1, lng: -175.2, feature: "太平洋にうかぶ王国だよ" },
+    { name: "ツバル",               cc: "TV", continent: "オセアニア", capital: "フナフティ",       lat: -8.5, lng: 179.2, feature: "世界で4番目に小さな国だよ" },
+    { name: "バヌアツ",             cc: "VU", continent: "オセアニア", capital: "ポートビラ",       lat: -17.7, lng: 168.3, feature: "南太平洋にうかぶ火山の島国だよ" },
   ];
 
   const TOTAL_QUESTIONS = 10;
@@ -506,19 +589,28 @@
   let quizList = [];
   let qIndex = 0;
   let correctCount = 0;
+  let mapCorrectCount = 0;
   let hintsLeft = 3;
   let answered = false;
+  let mapAnswered = false;
+  let phase = 'flag'; // 'flag' | 'map'
   let currentChoices = [];
+  let mapPins = [];
   let current = null;
 
   // ============================================================
   // DOM refs
   // ============================================================
+  const flagPhase   = document.getElementById('flagPhase');
   const flagEmoji   = document.getElementById('flagEmoji');
   const choicesBox  = document.getElementById('choices');
   const hintBtn     = document.getElementById('hintBtn');
   const hintBox     = document.getElementById('hintBox');
   const feedback    = document.getElementById('feedback');
+  const mapCard     = document.getElementById('mapCard');
+  const mapPrompt   = document.getElementById('mapPrompt');
+  const mapPinsBox  = document.getElementById('mapPinsBox');
+  const mapFeedback = document.getElementById('mapFeedback');
   const nextBtn     = document.getElementById('nextBtn');
   const qCounter    = document.getElementById('qCounter');
   const scoreText   = document.getElementById('scoreText');
@@ -536,18 +628,26 @@
   function startGame() {
     initAudio();
     quizList = shuffle(COUNTRIES).slice(0, TOTAL_QUESTIONS);
-    qIndex = 0; correctCount = 0;
+    qIndex = 0; correctCount = 0; mapCorrectCount = 0;
     startOverlay.classList.add('hidden');
     resultOverlay.classList.add('hidden');
     loadQuestion();
   }
 
+  function updateScoreText() {
+    scoreText.textContent = `こっき ${correctCount}問 ／ ちず ${mapCorrectCount}問`;
+  }
+
   function loadQuestion() {
+    phase = 'flag';
     answered = false;
     hintsLeft = 3;
     current = quizList[qIndex];
 
-    // build 4 choices
+    flagPhase.classList.remove('hidden');
+    mapCard.classList.add('hidden');
+
+    // build 10 choices
     const wrongPool = shuffle(COUNTRIES.filter(c => c.name !== current.name)).slice(0, 9);
     currentChoices = shuffle([current, ...wrongPool]);
 
@@ -564,7 +664,7 @@
     nextBtn.classList.add('hidden');
 
     qCounter.textContent = `だい${qIndex + 1}問 / ${TOTAL_QUESTIONS}問`;
-    scoreText.textContent = `せいかい ${correctCount}問`;
+    updateScoreText();
     progressBar.style.width = `${(qIndex / TOTAL_QUESTIONS) * 100}%`;
 
     renderChoices();
@@ -582,7 +682,7 @@
   }
 
   function showHint() {
-    if (hintsLeft <= 0 || answered) return;
+    if (phase !== 'flag' || hintsLeft <= 0 || answered) return;
     sfxHint();
     const step = 3 - hintsLeft;
     const lines = [
@@ -623,11 +723,99 @@
       sfxWrong();
       feedback.innerHTML = `<span class="big">😢 ざんねん…</span>正解は「${current.name}」（首都：${current.capital}）だったよ`;
     }
-    scoreText.textContent = `せいかい ${correctCount}問`;
+    updateScoreText();
+
+    nextBtn.classList.remove('hidden');
+    nextBtn.textContent = '地球儀でさがす ▶';
+  }
+
+  // ============================================================
+  // Map (location) phase
+  // ============================================================
+  function lngToX(lng) { return ((lng + 180) / 360) * 100; }
+  function latToY(lat) { return ((90 - lat) / 180) * 100; }
+
+  function pickMapPins() {
+    const placed = [{ x: lngToX(current.lng), y: latToY(current.lat) }];
+    const decoys = [];
+    const pool = shuffle(COUNTRIES.filter(c => c.name !== current.name));
+    for (const c of pool) {
+      if (decoys.length >= 5) break;
+      const x = lngToX(c.lng), y = latToY(c.lat);
+      const tooClose = placed.some(p => Math.abs(p.x - x) < 8 && Math.abs(p.y - y) < 8);
+      if (tooClose) continue;
+      decoys.push(c);
+      placed.push({ x, y });
+    }
+    for (const c of pool) {
+      if (decoys.length >= 5) break;
+      if (!decoys.includes(c)) decoys.push(c);
+    }
+    return shuffle([current, ...decoys]);
+  }
+
+  function startMapPhase() {
+    phase = 'map';
+    mapAnswered = false;
+    flagPhase.classList.add('hidden');
+    mapCard.classList.remove('hidden');
+    nextBtn.classList.add('hidden');
+
+    mapPrompt.textContent = `🧭「${current.name}」はどこかな？ピンをタップしてさがそう`;
+    mapFeedback.innerHTML = '';
+    mapPins = pickMapPins();
+    renderMapPins();
+  }
+
+  function renderMapPins() {
+    mapPinsBox.innerHTML = '';
+    mapPins.forEach(c => {
+      const x = Math.min(94, Math.max(6, lngToX(c.lng)));
+      const y = Math.min(92, Math.max(8, latToY(c.lat)));
+      const pin = document.createElement('button');
+      pin.className = 'mapPin';
+      pin.style.left = x + '%';
+      pin.style.top = y + '%';
+      pin.dataset.name = c.name;
+      pin.innerHTML = `<span class="pinDot"></span><span class="pinLabel">${c.name}<br>（${c.capital}）</span>`;
+      pin.addEventListener('click', () => selectMapAnswer(c, pin));
+      mapPinsBox.appendChild(pin);
+    });
+  }
+
+  function selectMapAnswer(choice, pinEl) {
+    if (mapAnswered) return;
+    mapAnswered = true;
+    const isCorrect = choice.name === current.name;
+
+    mapPinsBox.querySelectorAll('.mapPin').forEach(p => {
+      p.disabled = true;
+      if (p.dataset.name === current.name) p.classList.add('correct');
+      else p.classList.add('dim');
+    });
+    if (!isCorrect) pinEl.classList.add('wrong');
+
+    if (isCorrect) {
+      mapCorrectCount++;
+      sfxCorrect();
+      mapFeedback.innerHTML = `<span class="big">🎯 せいかい！</span>ここが${current.name}だよ`;
+    } else {
+      sfxWrong();
+      mapFeedback.innerHTML = `<span class="big">😢 ちがう場所だよ</span>みどりのピンが${current.name}だよ`;
+    }
+    updateScoreText();
     progressBar.style.width = `${((qIndex + 1) / TOTAL_QUESTIONS) * 100}%`;
 
     nextBtn.classList.remove('hidden');
     nextBtn.textContent = (qIndex + 1 < TOTAL_QUESTIONS) ? 'つぎの問題へ ▶' : 'けっかを見る ▶';
+  }
+
+  function handleNext() {
+    if (phase === 'flag') {
+      startMapPhase();
+    } else {
+      nextQuestion();
+    }
   }
 
   function nextQuestion() {
@@ -641,15 +829,18 @@
 
   function showResult() {
     sfxClear();
+    const total = correctCount + mapCorrectCount;
     let stars, comment;
-    if (correctCount === 10)      { stars = '⭐⭐⭐⭐⭐'; comment = 'すごい！国旗はかせだね！！'; }
-    else if (correctCount >= 8)   { stars = '⭐⭐⭐⭐';   comment = 'とてもよくできました！'; }
-    else if (correctCount >= 6)   { stars = '⭐⭐⭐';     comment = 'よくできました！このちょうし！'; }
-    else if (correctCount >= 4)   { stars = '⭐⭐';       comment = 'なかなかいいね！もう少しれんしゅうしよう'; }
-    else                          { stars = '⭐';         comment = 'もう一度ちょうせんしてみよう！'; }
+    if (total >= 20)      { stars = '⭐⭐⭐⭐⭐'; comment = 'すごい！国旗はかせ・地球はかせだね！！'; }
+    else if (total >= 16)  { stars = '⭐⭐⭐⭐';   comment = 'とてもよくできました！'; }
+    else if (total >= 12)  { stars = '⭐⭐⭐';     comment = 'よくできました！このちょうし！'; }
+    else if (total >= 8)   { stars = '⭐⭐';       comment = 'なかなかいいね！もう少しれんしゅうしよう'; }
+    else                   { stars = '⭐';         comment = 'もう一度ちょうせんしてみよう！'; }
 
     starsEl.textContent = stars;
-    resultText.textContent = `10問中 ${correctCount}問せいかい！\n${comment}`;
+    resultText.textContent =
+      `こっきクイズ：10問中 ${correctCount}問せいかい！\n` +
+      `ちずさがし：10問中 ${mapCorrectCount}問せいかい！\n${comment}`;
     resultText.style.whiteSpace = 'pre-line';
     resultOverlay.classList.remove('hidden');
   }
@@ -660,7 +851,7 @@
   startBtn.addEventListener('click', startGame);
   retryBtn.addEventListener('click', startGame);
   hintBtn.addEventListener('click', showHint);
-  nextBtn.addEventListener('click', nextQuestion);
+  nextBtn.addEventListener('click', handleNext);
 
   document.addEventListener('keydown', e => {
     if (!startOverlay.classList.contains('hidden')) {
@@ -671,13 +862,17 @@
       if (e.code === 'Enter' || e.code === 'Space') startGame();
       return;
     }
-    if (!answered && ['1','2','3','4','5','6','7','8','9','0'].includes(e.key)) {
+    if (phase === 'flag' && !answered && ['1','2','3','4','5','6','7','8','9','0'].includes(e.key)) {
       const idx = e.key === '0' ? 9 : Number(e.key) - 1;
       const btns = choicesBox.querySelectorAll('.choiceBtn');
       if (btns[idx]) selectAnswer(currentChoices[idx], btns[idx]);
-    } else if (answered && (e.code === 'Enter' || e.code === 'Space')) {
-      nextQuestion();
-    } else if (!answered && e.key.toLowerCase() === 'h') {
+    } else if (phase === 'map' && !mapAnswered && ['1','2','3','4','5','6'].includes(e.key)) {
+      const idx = Number(e.key) - 1;
+      const pins = mapPinsBox.querySelectorAll('.mapPin');
+      if (pins[idx]) selectMapAnswer(mapPins[idx], pins[idx]);
+    } else if ((phase === 'flag' ? answered : mapAnswered) && (e.code === 'Enter' || e.code === 'Space')) {
+      handleNext();
+    } else if (phase === 'flag' && !answered && e.key.toLowerCase() === 'h') {
       showHint();
     }
   });
