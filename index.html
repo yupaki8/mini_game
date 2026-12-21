@@ -184,16 +184,30 @@
   #mapPanel {
     position: relative;
     width: 100%;
-    aspect-ratio: 16 / 9;
-    background: radial-gradient(circle at 32% 28%, #6fd0f5 0%, #2a8fcf 55%, #155689 100%);
-    border-radius: 16px;
+    max-width: 300px;
+    aspect-ratio: 1 / 1;
+    margin: 0 auto;
+    background: radial-gradient(circle at 32% 28%, #6fd0f5 0%, #2a8fcf 55%, #0d3f66 100%);
+    border-radius: 50%;
     border: 3px solid #e2ecf7;
     overflow: hidden;
-    box-shadow: inset 0 0 30px rgba(0,0,0,0.25);
+    box-shadow: inset -10px -12px 30px rgba(0,0,0,0.35), inset 6px 6px 18px rgba(255,255,255,0.25), 0 6px 16px rgba(0,0,0,0.25);
   }
   .mapLine { position: absolute; background: rgba(255,255,255,0.4); }
   .mapLineH { left: 0; right: 0; top: 50%; height: 1px; }
   .mapLineV { top: 0; bottom: 0; left: 50%; width: 1px; }
+  .globeMeridian {
+    position: absolute; top: 0; bottom: 0; left: 50%;
+    border-left: 1px solid rgba(255,255,255,0.3);
+    border-right: 1px solid rgba(255,255,255,0.3);
+    border-radius: 50%;
+  }
+  .globeParallel {
+    position: absolute; left: 0; right: 0; top: 50%;
+    border-top: 1px solid rgba(255,255,255,0.3);
+    border-bottom: 1px solid rgba(255,255,255,0.3);
+    border-radius: 50%;
+  }
   .mapPin {
     position: absolute;
     transform: translate(-50%, -50%);
@@ -321,6 +335,10 @@
   <div id="mapCard" class="hidden">
     <div id="mapPrompt"></div>
     <div id="mapPanel">
+      <div class="globeParallel" style="width:100%; height:62%; margin-top:-31%;"></div>
+      <div class="globeParallel" style="width:100%; height:30%; margin-top:-15%;"></div>
+      <div class="globeMeridian" style="height:100%; width:66%; margin-left:-33%;"></div>
+      <div class="globeMeridian" style="height:100%; width:32%; margin-left:-16%;"></div>
       <div class="mapLine mapLineH"></div>
       <div class="mapLine mapLineV"></div>
       <div id="mapPinsBox"></div>
@@ -871,6 +889,16 @@
   function lngToX(lng) { return ((lng + 180) / 360) * 100; }
   function latToY(lat) { return ((90 - lat) / 180) * 100; }
 
+  // Warps a point in the flat x/y map (0-100%) inward so it always lands
+  // inside the round globe panel, instead of being clipped at the corners.
+  function squareToDisc(xPct, yPct) {
+    const u = (xPct / 100) * 2 - 1;
+    const v = (yPct / 100) * 2 - 1;
+    const u2 = u * Math.sqrt(Math.max(0, 1 - (v * v) / 2));
+    const v2 = v * Math.sqrt(Math.max(0, 1 - (u * u) / 2));
+    return [(u2 + 1) / 2 * 100, (v2 + 1) / 2 * 100];
+  }
+
   function pickMapPins() {
     const placed = [{ x: lngToX(current.lng), y: latToY(current.lat) }];
     const decoys = [];
@@ -906,8 +934,9 @@
   function renderMapPins() {
     mapPinsBox.innerHTML = '';
     mapPins.forEach(c => {
-      const x = Math.min(94, Math.max(6, lngToX(c.lng)));
-      const y = Math.min(92, Math.max(8, latToY(c.lat)));
+      const rawX = Math.min(96, Math.max(4, lngToX(c.lng)));
+      const rawY = Math.min(96, Math.max(4, latToY(c.lat)));
+      const [x, y] = squareToDisc(rawX, rawY);
       const pin = document.createElement('button');
       pin.className = 'mapPin';
       pin.style.left = x + '%';
