@@ -8,5 +8,5 @@ equirectangular textures draped on a 3D globe for the game's
 
 - `earth-blue-marble.jpg` — day-lit color Earth texture
 - `earth-topology.png` — bump/elevation map
-- `earth-water.png` — ocean mask (for specular highlight)
-- `night-sky.png` — starfield background
+- `earth-water.jpg` — ocean mask (for specular highlight)
+- `night-sky.jpg` — starfield background

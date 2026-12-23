@@ -197,6 +197,7 @@
   }
   #mapPanel.dragging { cursor: grabbing; }
   #globeCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #globeLoading { position: absolute; inset: 0; display: grid; place-items: center; color: #cfe0f5; font-size: 14px; pointer-events: none; }
   #mapPinsBox { position: absolute; inset: 0; pointer-events: none; }
   .mapPin { position: absolute; left: 0; top: 0; }
   .mapPin.named { z-index: 1; }
@@ -328,6 +329,7 @@
     <div id="mapPrompt"></div>
     <div id="mapPanel">
       <canvas id="globeCanvas"></canvas>
+      <div id="globeLoading">地球儀を読みこみ中…</div>
       <div id="mapPinsBox"></div>
       <div id="zoomBtns">
         <button id="zoomInBtn" class="zoomBtn" aria-label="ズームイン">＋</button>
@@ -358,7 +360,7 @@
   </div>
 </div>
 
-<script src="https://unpkg.com/three@0.132.2/build/three.min.js"></script>
+<script src="assets/vendor/three.min.js"></script>
 <script>
 (() => {
   // ============================================================
@@ -745,8 +747,9 @@
   const mapCard     = document.getElementById('mapCard');
   const mapPrompt   = document.getElementById('mapPrompt');
   const mapPanel    = document.getElementById('mapPanel');
-  const globeCanvas = document.getElementById('globeCanvas');
+  let globeCanvas   = document.getElementById('globeCanvas');
   const mapPinsBox  = document.getElementById('mapPinsBox');
+  const globeLoading = document.getElementById('globeLoading');
   const zoomInBtn   = document.getElementById('zoomInBtn');
   const zoomOutBtn  = document.getElementById('zoomOutBtn');
   const mapFeedback = document.getElementById('mapFeedback');
@@ -774,6 +777,9 @@
   // ============================================================
   function startGame() {
     initAudio();
+    // Fetch the globe photos during the flag round, so they're ready when needed.
+    ['earth-blue-marble.jpg', 'earth-topology.png', 'earth-water.jpg', 'night-sky.jpg']
+      .forEach(name => { const img = new Image(); img.crossOrigin = 'anonymous'; img.src = 'assets/globe/' + name; });
     quizList = shuffle(COUNTRIES).slice(0, TOTAL_QUESTIONS);
     qIndex = 0; correctCount = 0; mapCorrectCount = 0;
     startOverlay.classList.add('hidden');
@@ -914,24 +920,37 @@
   let panelSize = 0;
   let pins = []; // one per country: { country, pos, el, labelEl, w, h, side, x, y, box, visible, named }
   let redrawScheduled = false;
-  let threeScene, threeCamera, threeRenderer, sunLight;
+  let threeScene, threeCamera, threeRenderer = null, sunLight, earthImage, earthPixels = null;
 
   function initGlobe() {
     if (threeScene) return;
     const loader = new THREE.TextureLoader();
     threeScene = new THREE.Scene();
     threeCamera = new THREE.PerspectiveCamera(FOV, 1, 1, 2000);
-    threeRenderer = new THREE.WebGLRenderer({ canvas: globeCanvas, antialias: true });
+    try {
+      threeRenderer = new THREE.WebGLRenderer({ canvas: globeCanvas, antialias: true });
+      globeCanvas.addEventListener('webglcontextrestored', requestGlobeRedraw);
+    } catch (err) {
+      // No WebGL here (some in-app browsers): drawGlobe2D() takes over. A fresh
+      // canvas is needed, since a failed attempt can leave this one unusable.
+      const fresh = globeCanvas.cloneNode();
+      globeCanvas.replaceWith(fresh);
+      globeCanvas = fresh;
+    }
 
-    const earthMap = loader.load('assets/globe/earth-blue-marble.jpg', requestGlobeRedraw);
-    earthMap.anisotropy = threeRenderer.capabilities.getMaxAnisotropy();
+    const earthMap = loader.load('assets/globe/earth-blue-marble.jpg', () => {
+      globeLoading.classList.add('hidden');
+      requestGlobeRedraw();
+    }, undefined, () => { globeLoading.textContent = '地球の写真を読みこめませんでした'; });
+    earthImage = earthMap;
+    if (threeRenderer) earthMap.anisotropy = threeRenderer.capabilities.getMaxAnisotropy();
     threeScene.add(new THREE.Mesh(
       new THREE.SphereGeometry(GLOBE_RADIUS, 128, 128),
       new THREE.MeshPhongMaterial({
         map: earthMap,
         bumpMap: loader.load('assets/globe/earth-topology.png', requestGlobeRedraw),
         bumpScale: 1.2,
-        specularMap: loader.load('assets/globe/earth-water.png', requestGlobeRedraw),
+        specularMap: loader.load('assets/globe/earth-water.jpg', requestGlobeRedraw),
         specular: new THREE.Color(0x333333),
         shininess: 6,
       })
@@ -939,7 +958,7 @@
     threeScene.add(new THREE.Mesh(
       new THREE.SphereGeometry(900, 32, 32),
       new THREE.MeshBasicMaterial({
-        map: loader.load('assets/globe/night-sky.png', requestGlobeRedraw),
+        map: loader.load('assets/globe/night-sky.jpg', requestGlobeRedraw),
         side: THREE.BackSide,
       })
     ));
@@ -971,14 +990,60 @@
     if (!size) return;
     if (size !== panelSize) {
       panelSize = size;
-      threeRenderer.setPixelRatio(window.devicePixelRatio || 1);
-      threeRenderer.setSize(size, size, false);
+      if (threeRenderer) {
+        threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        threeRenderer.setSize(size, size, false);
+      }
     }
     updateCamera();
-    threeRenderer.render(threeScene, threeCamera);
+    if (threeRenderer) threeRenderer.render(threeScene, threeCamera);
+    else drawGlobe2D();
     layoutPins();
     zoomInBtn.disabled = altitude <= ALT_MIN;
     zoomOutBtn.disabled = altitude >= ALT_MAX;
+  }
+
+  // Same view as the WebGL scene, computed per pixel: cast a ray from the camera,
+  // find where it meets the sphere, and look up that spot in the photo.
+  function drawGlobe2D() {
+    const img = earthImage.image;
+    if (!img || !img.width) return;
+    if (!earthPixels) {
+      const c = document.createElement('canvas');
+      c.width = 2048; c.height = 1024;
+      const cx = c.getContext('2d');
+      cx.drawImage(img, 0, 0, c.width, c.height);
+      earthPixels = new Uint32Array(cx.getImageData(0, 0, c.width, c.height).data.buffer);
+    }
+    const n = Math.min(Math.round(panelSize), 420);
+    if (globeCanvas.width !== n) globeCanvas.width = globeCanvas.height = n;
+    const ctx = globeCanvas.getContext('2d');
+    const out = ctx.createImageData(n, n);
+    const px = new Uint32Array(out.data.buffer);
+    const m = threeCamera.matrixWorld.elements, cam = threeCamera.position;
+    const t = Math.tan(FOV / 2 * D2R);
+    const c0 = cam.lengthSq() - GLOBE_RADIUS * GLOBE_RADIUS;
+    for (let j = 0, k = 0; j < n; j++) {
+      const v = (1 - 2 * (j + 0.5) / n) * t;
+      for (let i = 0; i < n; i++, k++) {
+        const u = (2 * (i + 0.5) / n - 1) * t;
+        const dx = m[0] * u + m[4] * v - m[8], dy = m[1] * u + m[5] * v - m[9], dz = m[2] * u + m[6] * v - m[10];
+        const a = dx * dx + dy * dy + dz * dz;
+        const b = cam.x * dx + cam.y * dy + cam.z * dz;
+        const disc = b * b - a * c0;
+        if (disc < 0) { px[k] = 0xff180b05; continue; }
+        const s = (-b - Math.sqrt(disc)) / a;
+        const x = cam.x + s * dx, y = cam.y + s * dy, z = cam.z + s * dz;
+        const row = Math.min(1023, Math.acos(Math.max(-1, Math.min(1, y / GLOBE_RADIUS))) / Math.PI * 1024 | 0);
+        let col = Math.atan2(z, -x) / (2 * Math.PI);
+        if (col < 0) col += 1;
+        const rgb = earthPixels[row * 2048 + (col * 2048 & 2047)];
+        const lit = 0.65 + 0.95 * -(x * dx + y * dy + z * dz) / (GLOBE_RADIUS * Math.sqrt(a)); // darker toward the rim
+        const r = Math.min(255, (rgb & 255) * lit), g = Math.min(255, (rgb >> 8 & 255) * lit), bl = Math.min(255, (rgb >> 16 & 255) * lit);
+        px[k] = 0xff000000 | bl << 16 | g << 8 | r;
+      }
+    }
+    ctx.putImageData(out, 0, 0);
   }
 
   function labelBox(p, side) {
