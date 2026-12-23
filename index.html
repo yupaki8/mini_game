@@ -372,6 +372,7 @@
   </div>
 </div>
 
+<script src="https://unpkg.com/three@0.132.2/build/three.min.js"></script>
 <script>
 (() => {
   // ============================================================
@@ -891,167 +892,104 @@
   }
 
   // ============================================================
-  // Map (location) phase — a rotatable globe (orthographic projection)
-  // with simplified continent outlines, drawn on <canvas>.
+  // Map (location) phase — a real photo-textured 3D globe (Three.js),
+  // orbited by dragging. The globe mesh never rotates; instead the
+  // camera orbits around it at a fixed distance, aimed at whichever
+  // (lat, lng) the player has rotated to face them. That keeps pin
+  // placement simple: each pin's 3D position is computed once from its
+  // real lat/lng and never changes, only the camera (and so the pin's
+  // screen position) moves.
   // ============================================================
   const D2R = Math.PI / 180;
+  const GLOBE_RADIUS = 100;
+  const CAMERA_DIST = 300;
 
-  // Simplified continent/island outlines as [lat, lng] rings. Coastlines
-  // are hand-approximated, not surveyed data — close enough to recognize
-  // at this size, not for navigation.
-  const CONTINENTS = [
-    [[37,-5.5],[37,10],[31,32],[12,43],[2,45],[-1,41],[-18,35],[-26,33],[-34,20],[-29,17],[-17,12],[-5,12],[4,9],[5,-4],[7,-13],[15,-17],[21,-17],[33,-9.5]], // Africa
-    [[71,25],[68,40],[66,60],[66,170],[60,163],[52,157],[45,140],[40,122],[31,121],[22,113],[10,104],[1,104],[10,98],[16,94],[22,91],[20,86],[13,80],[8,77],[12,75],[19,73],[24,68],[25,57],[29,48],[15,43],[30,35],[36,30],[41,29],[46,30],[55,28],[60,28],[65,25]], // Eurasia
-    [[71,-156],[60,-166],[55,-130],[48,-124],[32,-117],[20,-105],[15,-92],[9,-83],[18,-88],[21,-97],[25,-97],[29,-89],[25,-80],[32,-81],[36,-76],[41,-74],[45,-67],[47,-70],[49,-83],[49,-95],[60,-95],[68,-95],[70,-130]], // North America
-    [[12,-72],[10,-62],[-3,-50],[-13,-39],[-23,-43],[-34,-54],[-42,-64],[-52,-68],[-55,-68],[-50,-74],[-33,-72],[-18,-70],[-4,-81],[1,-80],[8,-77]], // South America
-    [[-11,131],[-12,142],[-17,146],[-24,153],[-34,151],[-38,147],[-39,143],[-35,137],[-32,115],[-21,114],[-16,123]], // Australia
-    [[-41,146],[-43,147],[-43,145],[-41,144]], // Tasmania
-    [[82,-30],[76,-20],[70,-25],[61,-46],[65,-53],[74,-58],[80,-65],[83,-40]], // Greenland
-    [[45,142],[43,146],[38,141],[35,140],[33,131],[31,130],[34,135],[37,137],[40,140]], // Japan
-    [[6,95],[5,98],[1,104],[-6,106],[-8,114],[-3,117],[1,109],[3,98]], // Indonesia (rough)
-    [[19,121],[14,121],[10,125],[7,125],[10,122],[15,120]], // Philippines
-    [[58,-3],[54,-1],[51,1],[50,-5],[53,-6],[55,-8],[58,-5]], // UK & Ireland
-    [[-34,173],[-37,178],[-41,175],[-46,167],[-44,169],[-40,174]], // New Zealand
-    [[-12,49],[-16,50],[-22,47.5],[-25,45],[-20,44],[-15,46]], // Madagascar
-    [[66,-23],[65,-14],[63,-19],[65,-24]], // Iceland
-  ];
+  // Standard lat/lng → 3D conversion matching THREE.SphereGeometry's
+  // default UV unwrap, so an equirectangular Earth texture lines up.
+  function latLngToVector3(lat, lng, radius) {
+    const phi = (90 - lat) * D2R, theta = (lng + 180) * D2R;
+    return new THREE.Vector3(
+      -radius * Math.sin(phi) * Math.cos(theta),
+      radius * Math.cos(phi),
+      radius * Math.sin(phi) * Math.sin(theta)
+    );
+  }
 
-  let rotLambda = 0, rotPhi = -15; // current globe rotation, in degrees
+  let rotLambda = 0, rotPhi = -15; // (lng, lat) currently facing the camera, in degrees
   let dragging = false, didDrag = false;
   let dragStartX = 0, dragStartY = 0, dragStartLambda = 0, dragStartPhi = 0;
   let redrawScheduled = false;
+  let pinWorldPos = []; // Vector3[], parallel to mapPins, set by renderMapPins()
 
-  // Orthographic projection of a lat/lng point, given the current rotation.
-  // Returns null when the point is on the far side of the globe.
-  function project(lat, lng, R) {
-    const phi = lat * D2R, lambda = lng * D2R;
-    const phi0 = rotPhi * D2R, lambda0 = rotLambda * D2R;
-    const cosC = Math.sin(phi0) * Math.sin(phi) + Math.cos(phi0) * Math.cos(phi) * Math.cos(lambda - lambda0);
-    if (cosC < 0) return null;
-    const x = R * Math.cos(phi) * Math.sin(lambda - lambda0);
-    const y = R * (Math.cos(phi0) * Math.sin(phi) - Math.sin(phi0) * Math.cos(phi) * Math.cos(lambda - lambda0));
-    return { x, y };
+  let threeScene, threeCamera, threeRenderer, globeInitialized = false;
+
+  function initGlobe() {
+    if (globeInitialized) return;
+    globeInitialized = true;
+    const loader = new THREE.TextureLoader();
+    threeScene = new THREE.Scene();
+    threeCamera = new THREE.PerspectiveCamera(50, 1, 1, 2000);
+    threeRenderer = new THREE.WebGLRenderer({ canvas: globeCanvas, antialias: true, alpha: true });
+
+    const geo = new THREE.SphereGeometry(GLOBE_RADIUS, 64, 64);
+    const mat = new THREE.MeshPhongMaterial({
+      map: loader.load('assets/globe/earth-blue-marble.jpg', () => requestGlobeRedraw()),
+      bumpMap: loader.load('assets/globe/earth-topology.png'),
+      bumpScale: 1.2,
+      specularMap: loader.load('assets/globe/earth-water.png'),
+      specular: new THREE.Color(0x333333),
+      shininess: 6,
+    });
+    threeScene.add(new THREE.Mesh(geo, mat));
+
+    const starGeo = new THREE.SphereGeometry(900, 32, 32);
+    const starMat = new THREE.MeshBasicMaterial({
+      map: loader.load('assets/globe/night-sky.png', () => requestGlobeRedraw()),
+      side: THREE.BackSide,
+    });
+    threeScene.add(new THREE.Mesh(starGeo, starMat));
+
+    threeScene.add(new THREE.AmbientLight(0xffffff, 0.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.15);
+    sun.position.set(120, 70, 180);
+    threeScene.add(sun);
+
+    updateCamera();
   }
 
-  // Traces a smooth curve through a chain of screen points using the
-  // "quadratic through midpoints" technique, so the hand-approximated
-  // coastline vertices read as a smooth coast instead of a jagged polygon.
-  // `closed` wraps the curve back to the start (for a filled landmass);
-  // otherwise it stops at the last point (for a chain cut off by the horizon).
-  function tracePath(ctx, screenPts, closed) {
-    const n = screenPts.length;
-    if (n < 2) return;
-    if (!closed) {
-      ctx.moveTo(screenPts[0].x, screenPts[0].y);
-      for (let i = 1; i < n - 1; i++) {
-        const p1 = screenPts[i], p2 = screenPts[i + 1];
-        ctx.quadraticCurveTo(p1.x, p1.y, (p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
-      }
-      ctx.lineTo(screenPts[n - 1].x, screenPts[n - 1].y);
-      return;
-    }
-    const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
-    const m0 = mid(screenPts[0], screenPts[1]);
-    ctx.moveTo(m0.x, m0.y);
-    for (let i = 1; i <= n; i++) {
-      const p1 = screenPts[i % n], p2 = screenPts[(i + 1) % n];
-      const m = mid(p1, p2);
-      ctx.quadraticCurveTo(p1.x, p1.y, m.x, m.y);
-    }
-    ctx.closePath();
+  function updateCamera() {
+    const pos = latLngToVector3(rotPhi, rotLambda, CAMERA_DIST);
+    threeCamera.position.copy(pos);
+    threeCamera.up.set(0, 1, 0);
+    threeCamera.lookAt(0, 0, 0);
+    threeCamera.updateMatrixWorld(true);
   }
 
   function drawGlobe() {
+    initGlobe();
     const size = mapPanel.getBoundingClientRect().width;
     if (!size) return;
-    const dpr = window.devicePixelRatio || 1;
-    const pxSize = Math.round(size * dpr);
-    if (globeCanvas.width !== pxSize) { globeCanvas.width = pxSize; globeCanvas.height = pxSize; }
-    const ctx = globeCanvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, size, size);
-    ctx.imageSmoothingEnabled = true;
-    const cx = size / 2, cy = size / 2, R = size / 2 - 2;
+    threeRenderer.setPixelRatio(window.devicePixelRatio || 1);
+    threeRenderer.setSize(size, size, false);
+    threeCamera.aspect = 1;
+    threeCamera.updateProjectionMatrix();
+    updateCamera();
+    threeRenderer.render(threeScene, threeCamera);
+    updatePinScreenPositions(size);
+  }
 
-    // Soft inner shadow toward the rim, for a sense of a lit sphere
-    // (independent of the CSS gradient sitting behind the canvas).
-    const vignette = ctx.createRadialGradient(cx, cy, R * 0.55, cx, cy, R);
-    vignette.addColorStop(0, 'rgba(0,0,0,0)');
-    vignette.addColorStop(1, 'rgba(2,20,40,0.35)');
-
-    function toScreen(pts) { return pts.map(p => p && { x: cx + p.x, y: cy - p.y }); }
-
-    function drawGraticuleLine(points, bold) {
-      const screenPts = toScreen(points);
-      ctx.strokeStyle = bold ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.22)';
-      ctx.lineWidth = bold ? 1.1 : 0.75;
-      let run = [];
-      const flush = () => { if (run.length > 1) { ctx.beginPath(); tracePath(ctx, run, false); ctx.stroke(); } run = []; };
-      screenPts.forEach(p => { if (p) run.push(p); else flush(); });
-      flush();
-    }
-
-    for (let lng = -150; lng <= 180; lng += 30) {
-      const pts = [];
-      for (let lat = -90; lat <= 90; lat += 4) pts.push(project(lat, lng, R));
-      drawGraticuleLine(pts, lng === 0);
-    }
-    for (let lat = -60; lat <= 60; lat += 30) {
-      const pts = [];
-      for (let lng = -180; lng <= 180; lng += 4) pts.push(project(lat, lng, R));
-      drawGraticuleLine(pts, lat === 0);
-    }
-
-    const landGradient = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
-    landGradient.addColorStop(0, '#9ddc77');
-    landGradient.addColorStop(0.55, '#6fae52');
-    landGradient.addColorStop(1, '#4d7f38');
-    ctx.fillStyle = landGradient;
-    ctx.strokeStyle = 'rgba(60,100,45,0.9)';
-    ctx.lineWidth = 1.1;
-    ctx.shadowColor = 'rgba(10,30,10,0.35)';
-    ctx.shadowBlur = 2.5;
-    ctx.shadowOffsetX = 0.5;
-    ctx.shadowOffsetY = 1;
-    CONTINENTS.forEach(ring => {
-      const pts = ring.map(([lat, lng]) => project(lat, lng, R));
-      if (pts.every(p => p)) {
-        ctx.beginPath();
-        tracePath(ctx, toScreen(pts), true);
-        ctx.fill();
-        ctx.stroke();
-      } else {
-        // Partly over the horizon: outline only, drawn in runs of
-        // consecutive visible points (no fill, to avoid a bogus shape).
-        const screenPts = toScreen(pts);
-        let run = [];
-        const flush = () => {
-          if (run.length > 1) { ctx.beginPath(); tracePath(ctx, run, false); ctx.save(); ctx.shadowColor = 'transparent'; ctx.stroke(); ctx.restore(); }
-          run = [];
-        };
-        screenPts.forEach(p => { if (p) run.push(p); else flush(); });
-        flush();
-      }
-    });
-    ctx.shadowColor = 'transparent';
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 0;
-
-    ctx.fillStyle = vignette;
-    ctx.beginPath();
-    ctx.arc(cx, cy, R, 0, Math.PI * 2);
-    ctx.fill();
-
-    const pinR = R - 10; // small margin so a pin's own dot never sits on the clipped edge
+  function updatePinScreenPositions(size) {
     mapPins.forEach((c, i) => {
       const pin = mapPinsBox.children[i];
-      if (!pin) return;
-      const p = project(c.lat, c.lng, pinR);
-      if (!p) { pin.style.display = 'none'; return; }
+      const pos = pinWorldPos[i];
+      if (!pin || !pos) return;
+      const camDir = threeCamera.position.clone().normalize();
+      const visible = pos.clone().normalize().dot(camDir) > 0.02;
+      if (!visible) { pin.style.display = 'none'; return; }
+      const ndc = pos.clone().project(threeCamera);
       pin.style.display = 'block';
-      pin.style.left = (cx + p.x) + 'px';
-      pin.style.top = (cy - p.y) + 'px';
+      pin.style.left = ((ndc.x + 1) / 2 * size) + 'px';
+      pin.style.top = ((1 - ndc.y) / 2 * size) + 'px';
     });
   }
 
@@ -1093,7 +1031,7 @@
     velPhi = -((dy - lastMoveDy) / dt) * 0.4 * 16;
     lastMoveDx = dx; lastMoveDy = dy; lastMoveTime = now;
     rotLambda = dragStartLambda - dx * 0.4;
-    rotPhi = Math.max(-80, Math.min(80, dragStartPhi - dy * 0.4));
+    rotPhi = Math.max(-85, Math.min(85, dragStartPhi - dy * 0.4));
     requestGlobeRedraw();
   }
   function onDragEnd() {
@@ -1107,7 +1045,7 @@
     const step = () => {
       velLambda *= 0.94; velPhi *= 0.94;
       rotLambda += velLambda;
-      rotPhi = Math.max(-80, Math.min(80, rotPhi + velPhi));
+      rotPhi = Math.max(-85, Math.min(85, rotPhi + velPhi));
       drawGlobe();
       if (Math.abs(velLambda) > 0.05 || Math.abs(velPhi) > 0.05) spinRafId = requestAnimationFrame(step);
       else spinRafId = null;
@@ -1125,14 +1063,22 @@
   // raw lat/lng) at the rotation the globe will open on, since projection
   // foreshortens points differently depending on where they land.
   function pickMapPins() {
-    const REF_R = 150, MIN_DIST = 32;
-    const placedPts = [project(current.lat, current.lng, REF_R) || { x: 0, y: 0 }];
+    initGlobe();
+    updateCamera();
+    const camDir = threeCamera.position.clone().normalize();
+    function projectForDedup(lat, lng) {
+      const pos = latLngToVector3(lat, lng, GLOBE_RADIUS);
+      if (pos.clone().normalize().dot(camDir) <= 0.02) return null;
+      const ndc = pos.project(threeCamera);
+      return { x: ndc.x * 150, y: ndc.y * 150 };
+    }
+    const placedPts = [projectForDedup(current.lat, current.lng) || { x: 0, y: 0 }];
     const decoys = [];
     const pool = shuffle(COUNTRIES.filter(c => c.name !== current.name));
     for (const c of pool) {
       if (decoys.length >= 5) break;
-      const p = project(c.lat, c.lng, REF_R);
-      if (p && placedPts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < MIN_DIST)) continue;
+      const p = projectForDedup(c.lat, c.lng);
+      if (p && placedPts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 32)) continue;
       decoys.push(c);
       placedPts.push(p || { x: 9999, y: 9999 });
     }
@@ -1162,6 +1108,7 @@
 
   function renderMapPins() {
     mapPinsBox.innerHTML = '';
+    pinWorldPos = mapPins.map(c => latLngToVector3(c.lat, c.lng, GLOBE_RADIUS));
     mapPins.forEach(c => {
       const pin = document.createElement('button');
       pin.className = 'mapPin';
