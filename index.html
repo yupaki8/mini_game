@@ -184,14 +184,18 @@
   #mapPanel {
     position: relative;
     width: 100%;
-    max-width: 300px;
+    max-width: 320px;
     aspect-ratio: 1 / 1;
     margin: 0 auto;
-    background: radial-gradient(circle at 32% 28%, #6fd0f5 0%, #2a8fcf 55%, #0d3f66 100%);
+    background: radial-gradient(circle at 30% 26%, #bfe8ff 0%, #5ec2f0 18%, #1f7fc4 50%, #0b4a80 82%, #062c4d 100%);
     border-radius: 50%;
-    border: 3px solid #e2ecf7;
     overflow: hidden;
-    box-shadow: inset -10px -12px 30px rgba(0,0,0,0.35), inset 6px 6px 18px rgba(255,255,255,0.25), 0 6px 16px rgba(0,0,0,0.25);
+    box-shadow:
+      inset -14px -16px 34px rgba(0,0,0,0.45),
+      inset 8px 8px 22px rgba(255,255,255,0.35),
+      inset 0 0 0 2px rgba(255,255,255,0.5),
+      0 10px 22px rgba(0,0,0,0.3),
+      0 0 24px 6px rgba(120,200,255,0.35);
     cursor: grab;
     touch-action: none;
     user-select: none;
@@ -204,8 +208,8 @@
      the dot itself lands — important right at the globe's edge. */
   .mapPin {
     position: absolute;
-    width: 14px;
-    height: 14px;
+    width: 15px;
+    height: 15px;
     transform: translate(-50%, -50%);
     background: none;
     border: none;
@@ -217,10 +221,10 @@
   .pinDot {
     position: absolute;
     inset: 0;
-    background: #ffe08a;
-    border: 2px solid #8a5a00;
+    background: radial-gradient(circle at 32% 28%, #fff6d8 0%, #ffd34d 45%, #e8a300 100%);
+    border: 1.5px solid rgba(120,70,0,0.8);
     border-radius: 50%;
-    box-shadow: 0 2px 4px rgba(0,0,0,0.35);
+    box-shadow: 0 2px 5px rgba(0,0,0,0.5), 0 0 0 2px rgba(255,255,255,0.5);
     pointer-events: auto;
   }
   .pinDot::before {
@@ -230,26 +234,37 @@
   }
   .pinLabel {
     position: absolute;
-    top: 20px;
+    top: 22px;
     left: 50%;
     transform: translateX(-50%);
-    background: rgba(255,255,255,0.95);
+    background: #fff;
     color: #2c4667;
     font-size: 10px;
     font-weight: bold;
     line-height: 1.25;
-    padding: 2px 5px;
-    border-radius: 6px;
+    padding: 3px 6px;
+    border-radius: 7px;
     white-space: nowrap;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.3);
+    box-shadow: 0 3px 8px rgba(0,0,0,0.35);
     text-align: center;
     pointer-events: none;
   }
+  .pinLabel::after {
+    content: '';
+    position: absolute;
+    top: -5px;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 5px solid transparent;
+    border-bottom-color: #fff;
+  }
   .mapPin:disabled { cursor: default; }
-  .mapPin.correct .pinDot { background: #6bd68a; border-color: #1f6a34; transform: scale(1.4); }
-  .mapPin.correct .pinLabel { background: #b9f0c4; color: #1f6a34; }
-  .mapPin.wrong .pinDot { background: #ef8a8a; border-color: #8a2323; }
+  .mapPin.correct .pinDot { background: radial-gradient(circle at 32% 28%, #e8ffe0 0%, #6bd68a 50%, #2d9a4f 100%); border-color: #1f6a34; transform: scale(1.4); }
+  .mapPin.correct .pinLabel { background: #d8f6df; color: #1f6a34; }
+  .mapPin.correct .pinLabel::after { border-bottom-color: #d8f6df; }
+  .mapPin.wrong .pinDot { background: radial-gradient(circle at 32% 28%, #ffe0e0 0%, #ef8a8a 50%, #c0392b 100%); border-color: #8a2323; }
   .mapPin.wrong .pinLabel { background: #ffc4c4; color: #8a2323; }
+  .mapPin.wrong .pinLabel::after { border-bottom-color: #ffc4c4; }
   .mapPin.dim { opacity: 0.45; }
   #mapFeedback {
     min-height: 40px;
@@ -918,6 +933,34 @@
     return { x, y };
   }
 
+  // Traces a smooth curve through a chain of screen points using the
+  // "quadratic through midpoints" technique, so the hand-approximated
+  // coastline vertices read as a smooth coast instead of a jagged polygon.
+  // `closed` wraps the curve back to the start (for a filled landmass);
+  // otherwise it stops at the last point (for a chain cut off by the horizon).
+  function tracePath(ctx, screenPts, closed) {
+    const n = screenPts.length;
+    if (n < 2) return;
+    if (!closed) {
+      ctx.moveTo(screenPts[0].x, screenPts[0].y);
+      for (let i = 1; i < n - 1; i++) {
+        const p1 = screenPts[i], p2 = screenPts[i + 1];
+        ctx.quadraticCurveTo(p1.x, p1.y, (p1.x + p2.x) / 2, (p1.y + p2.y) / 2);
+      }
+      ctx.lineTo(screenPts[n - 1].x, screenPts[n - 1].y);
+      return;
+    }
+    const mid = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+    const m0 = mid(screenPts[0], screenPts[1]);
+    ctx.moveTo(m0.x, m0.y);
+    for (let i = 1; i <= n; i++) {
+      const p1 = screenPts[i % n], p2 = screenPts[(i + 1) % n];
+      const m = mid(p1, p2);
+      ctx.quadraticCurveTo(p1.x, p1.y, m.x, m.y);
+    }
+    ctx.closePath();
+  }
+
   function drawGlobe() {
     const size = mapPanel.getBoundingClientRect().width;
     if (!size) return;
@@ -927,47 +970,78 @@
     const ctx = globeCanvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size, size);
+    ctx.imageSmoothingEnabled = true;
     const cx = size / 2, cy = size / 2, R = size / 2 - 2;
 
-    function drawLine(points) {
-      ctx.beginPath();
-      let started = false;
-      points.forEach(p => {
-        if (!p) { started = false; return; }
-        const sx = cx + p.x, sy = cy - p.y;
-        if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
-      });
-      ctx.stroke();
+    // Soft inner shadow toward the rim, for a sense of a lit sphere
+    // (independent of the CSS gradient sitting behind the canvas).
+    const vignette = ctx.createRadialGradient(cx, cy, R * 0.55, cx, cy, R);
+    vignette.addColorStop(0, 'rgba(0,0,0,0)');
+    vignette.addColorStop(1, 'rgba(2,20,40,0.35)');
+
+    function toScreen(pts) { return pts.map(p => p && { x: cx + p.x, y: cy - p.y }); }
+
+    function drawGraticuleLine(points, bold) {
+      const screenPts = toScreen(points);
+      ctx.strokeStyle = bold ? 'rgba(255,255,255,0.4)' : 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = bold ? 1.1 : 0.75;
+      let run = [];
+      const flush = () => { if (run.length > 1) { ctx.beginPath(); tracePath(ctx, run, false); ctx.stroke(); } run = []; };
+      screenPts.forEach(p => { if (p) run.push(p); else flush(); });
+      flush();
     }
 
-    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-    ctx.lineWidth = 1;
     for (let lng = -150; lng <= 180; lng += 30) {
       const pts = [];
-      for (let lat = -90; lat <= 90; lat += 5) pts.push(project(lat, lng, R));
-      drawLine(pts);
+      for (let lat = -90; lat <= 90; lat += 4) pts.push(project(lat, lng, R));
+      drawGraticuleLine(pts, lng === 0);
     }
     for (let lat = -60; lat <= 60; lat += 30) {
       const pts = [];
-      for (let lng = -180; lng <= 180; lng += 5) pts.push(project(lat, lng, R));
-      drawLine(pts);
+      for (let lng = -180; lng <= 180; lng += 4) pts.push(project(lat, lng, R));
+      drawGraticuleLine(pts, lat === 0);
     }
 
-    ctx.fillStyle = '#6fae52';
-    ctx.strokeStyle = '#4d7f38';
-    ctx.lineWidth = 1;
+    const landGradient = ctx.createLinearGradient(cx - R, cy - R, cx + R, cy + R);
+    landGradient.addColorStop(0, '#9ddc77');
+    landGradient.addColorStop(0.55, '#6fae52');
+    landGradient.addColorStop(1, '#4d7f38');
+    ctx.fillStyle = landGradient;
+    ctx.strokeStyle = 'rgba(60,100,45,0.9)';
+    ctx.lineWidth = 1.1;
+    ctx.shadowColor = 'rgba(10,30,10,0.35)';
+    ctx.shadowBlur = 2.5;
+    ctx.shadowOffsetX = 0.5;
+    ctx.shadowOffsetY = 1;
     CONTINENTS.forEach(ring => {
       const pts = ring.map(([lat, lng]) => project(lat, lng, R));
       if (pts.every(p => p)) {
         ctx.beginPath();
-        pts.forEach((p, i) => { const sx = cx + p.x, sy = cy - p.y; if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); });
-        ctx.closePath();
+        tracePath(ctx, toScreen(pts), true);
         ctx.fill();
         ctx.stroke();
       } else {
-        drawLine(pts); // partly over the horizon: outline only, no fill
+        // Partly over the horizon: outline only, drawn in runs of
+        // consecutive visible points (no fill, to avoid a bogus shape).
+        const screenPts = toScreen(pts);
+        let run = [];
+        const flush = () => {
+          if (run.length > 1) { ctx.beginPath(); tracePath(ctx, run, false); ctx.save(); ctx.shadowColor = 'transparent'; ctx.stroke(); ctx.restore(); }
+          run = [];
+        };
+        screenPts.forEach(p => { if (p) run.push(p); else flush(); });
+        flush();
       }
     });
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+
+    ctx.fillStyle = vignette;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fill();
 
     const pinR = R - 10; // small margin so a pin's own dot never sits on the clipped edge
     mapPins.forEach((c, i) => {
@@ -987,11 +1061,20 @@
     requestAnimationFrame(() => { redrawScheduled = false; drawGlobe(); });
   }
 
+  let lastMoveTime = 0, lastMoveDx = 0, lastMoveDy = 0, velLambda = 0, velPhi = 0;
+  let spinRafId = null;
+
+  function stopSpin() {
+    if (spinRafId !== null) { cancelAnimationFrame(spinRafId); spinRafId = null; }
+  }
+
   function onDragStart(e) {
     if (phase !== 'map') return;
+    stopSpin();
     dragging = true; didDrag = false;
     dragStartX = e.clientX; dragStartY = e.clientY;
     dragStartLambda = rotLambda; dragStartPhi = rotPhi;
+    lastMoveTime = performance.now(); lastMoveDx = 0; lastMoveDy = 0;
     mapPanel.classList.add('dragging');
   }
   function onDragMove(e) {
@@ -1004,6 +1087,11 @@
       mapPanel.setPointerCapture(e.pointerId);
     }
     if (!didDrag) return;
+    const now = performance.now();
+    const dt = Math.max(1, now - lastMoveTime);
+    velLambda = -((dx - lastMoveDx) / dt) * 0.4 * 16; // degrees per ~frame
+    velPhi = -((dy - lastMoveDy) / dt) * 0.4 * 16;
+    lastMoveDx = dx; lastMoveDy = dy; lastMoveTime = now;
     rotLambda = dragStartLambda - dx * 0.4;
     rotPhi = Math.max(-80, Math.min(80, dragStartPhi - dy * 0.4));
     requestGlobeRedraw();
@@ -1012,6 +1100,19 @@
     if (!dragging) return;
     dragging = false;
     mapPanel.classList.remove('dragging');
+    if (didDrag && (Math.abs(velLambda) > 0.3 || Math.abs(velPhi) > 0.3)) spinWithInertia();
+  }
+  function spinWithInertia() {
+    stopSpin();
+    const step = () => {
+      velLambda *= 0.94; velPhi *= 0.94;
+      rotLambda += velLambda;
+      rotPhi = Math.max(-80, Math.min(80, rotPhi + velPhi));
+      drawGlobe();
+      if (Math.abs(velLambda) > 0.05 || Math.abs(velPhi) > 0.05) spinRafId = requestAnimationFrame(step);
+      else spinRafId = null;
+    };
+    spinRafId = requestAnimationFrame(step);
   }
   mapPanel.addEventListener('pointerdown', onDragStart);
   mapPanel.addEventListener('pointermove', onDragMove);
@@ -1044,6 +1145,7 @@
 
   function startMapPhase() {
     phase = 'map';
+    stopSpin();
     mapAnswered = false;
     flagPhase.classList.add('hidden');
     mapCard.classList.remove('hidden');
@@ -1073,6 +1175,7 @@
   function selectMapAnswer(choice, pinEl) {
     if (mapAnswered) return;
     mapAnswered = true;
+    stopSpin();
     const isCorrect = choice.name === current.name;
 
     mapPinsBox.querySelectorAll('.mapPin').forEach(p => {
