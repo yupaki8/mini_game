@@ -201,7 +201,7 @@
   #mapPinsBox { position: absolute; inset: 0; pointer-events: none; }
   .mapPin { position: absolute; left: 0; top: 0; }
   .mapPin.named { z-index: 1; }
-  .mapPin.correct, .mapPin.wrong { z-index: 2; }
+  .mapPin.correct { z-index: 2; }
   .pinDot {
     position: absolute;
     left: -3px;
@@ -232,8 +232,6 @@
   .mapPin.named .pinLabel { visibility: visible; }
   .mapPin.correct .pinDot { background: #35c463; transform: scale(1.6); }
   .mapPin.correct .pinLabel { background: #c9f5d5; color: #14542a; }
-  .mapPin.wrong .pinDot { background: #ee5c5c; transform: scale(1.4); }
-  .mapPin.wrong .pinLabel { background: #ffd0d0; color: #7d1c1c; }
   #zoomBtns { position: absolute; right: 10px; bottom: 10px; z-index: 3; display: grid; gap: 6px; }
   .zoomBtn {
     width: 44px;
@@ -249,6 +247,20 @@
     box-shadow: 0 2px 6px rgba(0,0,0,0.4);
   }
   .zoomBtn:disabled { opacity: 0.45; cursor: default; }
+  #giveUpBtn {
+    display: block;
+    margin: 4px auto 0;
+    min-height: 44px;
+    padding: 9px 24px;
+    background: #eef1f6;
+    color: #4a5a70;
+    border: 2px solid #cdd6e2;
+    border-radius: 999px;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: bold;
+    cursor: pointer;
+  }
   #mapFeedback {
     min-height: 40px;
     text-align: center;
@@ -337,6 +349,7 @@
       </div>
     </div>
     <div id="mapFeedback"></div>
+    <button id="giveUpBtn">🏳️ ギブアップ</button>
   </div>
 
   <button id="nextBtn" class="hidden">つぎの問題へ ▶</button>
@@ -750,6 +763,7 @@
   let globeCanvas   = document.getElementById('globeCanvas');
   const mapPinsBox  = document.getElementById('mapPinsBox');
   const globeLoading = document.getElementById('globeLoading');
+  const giveUpBtn   = document.getElementById('giveUpBtn');
   const zoomInBtn   = document.getElementById('zoomInBtn');
   const zoomOutBtn  = document.getElementById('zoomOutBtn');
   const mapFeedback = document.getElementById('mapFeedback');
@@ -1075,7 +1089,7 @@
     // Place names without overlaps, trying each side of the dot. Crowded-out
     // names stay hidden until the player zooms in further.
     const placed = [];
-    const isMarked = p => p.el.classList.contains('correct') || p.el.classList.contains('wrong');
+    const isMarked = p => p.el.classList.contains('correct');
     const queue = pins.filter(p => p.visible && (showNames || isMarked(p)));
     // Zoomed right in, the country nearest the middle gets its name first, so
     // centering on any country is always enough to read it.
@@ -1210,8 +1224,8 @@
   zoomOutBtn.addEventListener('click', () => flyTo(rotPhi, rotLambda, Math.min(ALT_MAX, altitude / 0.6)));
   window.addEventListener('resize', () => { if (phase === 'map') requestGlobeRedraw(); });
 
-  // A named country can be answered. Anything still unnamed zooms in instead,
-  // so nobody loses a question to a mis-tap among crowded dots.
+  // Tapping the right country (once its name shows) finishes the round; a wrong
+  // one does nothing. Tapping a spot that isn't named yet zooms in on it.
   function onTap(e) {
     if (mapAnswered) return;
     const rect = globeCanvas.getBoundingClientRect();
@@ -1221,7 +1235,10 @@
       const dist = p => Math.hypot(p.x - x, p.y - y);
       hit = pins.filter(p => p.visible && dist(p) <= TAP_RADIUS).sort((a, b) => dist(a) - dist(b))[0];
     }
-    if (hit && hit.named) { selectMapAnswer(hit); return; }
+    if (hit && hit.named) {
+      if (hit.country === current) finishMapRound(true);
+      return;
+    }
 
     const nextAlt = Math.max(ALT_MIN, altitude > ALT_NAMES ? ALT_NAMES * 0.8 : altitude * 0.5);
     if (hit) { flyTo(hit.country.lat, hit.country.lng, nextAlt); return; }
@@ -1242,30 +1259,30 @@
     nextBtn.classList.add('hidden');
 
     mapPrompt.textContent = `🧭「${current.name}」はどこかな？`;
+    giveUpBtn.classList.remove('hidden');
     mapFeedback.textContent = '回して、ズームすると国の名前が出てくるよ。見つけたらタップ！';
     initGlobe();
     stopMotion();
-    pins.forEach(p => p.el.classList.remove('correct', 'wrong'));
+    pins.forEach(p => p.el.classList.remove('correct'));
     rotPhi = START_VIEW.lat;
     rotLambda = START_VIEW.lng;
     altitude = ALT_MAX;
     drawGlobe();
   }
 
-  function selectMapAnswer(pin) {
+  function finishMapRound(found) {
+    if (mapAnswered) return;
     mapAnswered = true;
-    const answer = pins.find(p => p.country === current);
-    const isCorrect = pin === answer;
-    answer.el.classList.add('correct');
+    giveUpBtn.classList.add('hidden');
+    pins.find(p => p.country === current).el.classList.add('correct');
 
-    if (isCorrect) {
+    if (found) {
       mapCorrectCount++;
       sfxCorrect();
       mapFeedback.innerHTML = `<span class="big">🎯 せいかい！</span>ここが${current.name}だよ`;
     } else {
-      pin.el.classList.add('wrong');
-      sfxWrong();
-      mapFeedback.innerHTML = `<span class="big">😢 そこは${pin.country.name}だよ</span>${current.name}は、みどりのピンのところだよ`;
+      sfxHint();
+      mapFeedback.innerHTML = `<span class="big">📍 こたえはここ！</span>みどりのピンが${current.name}（首都：${current.capital}）だよ`;
     }
     flyTo(current.lat, current.lng, 60); // close enough for names, far enough to see the neighbours
     updateScoreText();
@@ -1318,6 +1335,7 @@
   retryBtn.addEventListener('click', startGame);
   hintBtn.addEventListener('click', showHint);
   nextBtn.addEventListener('click', handleNext);
+  giveUpBtn.addEventListener('click', () => finishMapRound(false));
 
   document.addEventListener('keydown', e => {
     if (!startOverlay.classList.contains('hidden')) {
