@@ -183,89 +183,71 @@
   }
   #mapPanel {
     position: relative;
-    width: 100%;
-    max-width: 320px;
+    isolation: isolate;
+    width: min(100%, max(300px, 64vh));
     aspect-ratio: 1 / 1;
     margin: 0 auto;
-    background: radial-gradient(circle at 30% 26%, #bfe8ff 0%, #5ec2f0 18%, #1f7fc4 50%, #0b4a80 82%, #062c4d 100%);
-    border-radius: 50%;
+    background: #050b18;
+    border-radius: 20px;
     overflow: hidden;
-    box-shadow:
-      inset -14px -16px 34px rgba(0,0,0,0.45),
-      inset 8px 8px 22px rgba(255,255,255,0.35),
-      inset 0 0 0 2px rgba(255,255,255,0.5),
-      0 10px 22px rgba(0,0,0,0.3),
-      0 0 24px 6px rgba(120,200,255,0.35);
     cursor: grab;
     touch-action: none;
     user-select: none;
+    -webkit-user-select: none;
   }
   #mapPanel.dragging { cursor: grabbing; }
   #globeCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-  /* The pin's own box is exactly dot-sized and centered on the true
-     projected point via translate(-50%,-50%); the label hangs below it
-     via absolute positioning so its (variable) width never shifts where
-     the dot itself lands — important right at the globe's edge. */
-  .mapPin {
-    position: absolute;
-    width: 15px;
-    height: 15px;
-    transform: translate(-50%, -50%);
-    background: none;
-    border: none;
-    padding: 0;
-    cursor: pointer;
-    z-index: 2;
-    pointer-events: none;
-  }
+  #mapPinsBox { position: absolute; inset: 0; pointer-events: none; }
+  .mapPin { position: absolute; left: 0; top: 0; }
+  .mapPin.named { z-index: 1; }
+  .mapPin.correct, .mapPin.wrong { z-index: 2; }
   .pinDot {
     position: absolute;
-    inset: 0;
-    background: radial-gradient(circle at 32% 28%, #fff6d8 0%, #ffd34d 45%, #e8a300 100%);
-    border: 1.5px solid rgba(120,70,0,0.8);
+    left: -3px;
+    top: -3px;
+    width: 6px;
+    height: 6px;
+    background: #ffd34d;
     border-radius: 50%;
-    box-shadow: 0 2px 5px rgba(0,0,0,0.5), 0 0 0 2px rgba(255,255,255,0.5);
-    pointer-events: auto;
+    box-shadow: 0 0 0 1px rgba(60,35,0,0.75);
   }
-  .pinDot::before {
-    content: '';
-    position: absolute;
-    inset: -11px;
-  }
+  #mapPanel.near .pinDot { left: -5px; top: -5px; width: 10px; height: 10px; box-shadow: 0 0 0 1.5px #fff, 0 1px 4px 1px rgba(0,0,0,0.6); }
   .pinLabel {
     position: absolute;
-    top: 22px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: #fff;
-    color: #2c4667;
-    font-size: 10px;
+    left: 0;
+    top: 0;
+    visibility: hidden;
+    background: rgba(255,255,255,0.94);
+    color: #22384f;
+    font-size: 12px;
     font-weight: bold;
-    line-height: 1.25;
-    padding: 3px 6px;
-    border-radius: 7px;
+    line-height: 1.2;
+    padding: 2px 6px;
+    border-radius: 6px;
     white-space: nowrap;
-    box-shadow: 0 3px 8px rgba(0,0,0,0.35);
     text-align: center;
-    pointer-events: none;
   }
-  .pinLabel::after {
-    content: '';
-    position: absolute;
-    top: -5px;
-    left: 50%;
-    transform: translateX(-50%);
-    border: 5px solid transparent;
-    border-bottom-color: #fff;
+  .pinLabel small { display: block; font-size: 9px; font-weight: normal; color: #566b80; }
+  .mapPin.named .pinLabel { visibility: visible; }
+  .mapPin.correct .pinDot { background: #35c463; transform: scale(1.6); }
+  .mapPin.correct .pinLabel { background: #c9f5d5; color: #14542a; }
+  .mapPin.wrong .pinDot { background: #ee5c5c; transform: scale(1.4); }
+  .mapPin.wrong .pinLabel { background: #ffd0d0; color: #7d1c1c; }
+  #zoomBtns { position: absolute; right: 10px; bottom: 10px; z-index: 3; display: grid; gap: 6px; }
+  .zoomBtn {
+    width: 44px;
+    height: 44px;
+    border: none;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.94);
+    color: #22384f;
+    font-size: 26px;
+    font-weight: bold;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.4);
   }
-  .mapPin:disabled { cursor: default; }
-  .mapPin.correct .pinDot { background: radial-gradient(circle at 32% 28%, #e8ffe0 0%, #6bd68a 50%, #2d9a4f 100%); border-color: #1f6a34; transform: scale(1.4); }
-  .mapPin.correct .pinLabel { background: #d8f6df; color: #1f6a34; }
-  .mapPin.correct .pinLabel::after { border-bottom-color: #d8f6df; }
-  .mapPin.wrong .pinDot { background: radial-gradient(circle at 32% 28%, #ffe0e0 0%, #ef8a8a 50%, #c0392b 100%); border-color: #8a2323; }
-  .mapPin.wrong .pinLabel { background: #ffc4c4; color: #8a2323; }
-  .mapPin.wrong .pinLabel::after { border-bottom-color: #ffc4c4; }
-  .mapPin.dim { opacity: 0.45; }
+  .zoomBtn:disabled { opacity: 0.45; cursor: default; }
   #mapFeedback {
     min-height: 40px;
     text-align: center;
@@ -347,6 +329,10 @@
     <div id="mapPanel">
       <canvas id="globeCanvas"></canvas>
       <div id="mapPinsBox"></div>
+      <div id="zoomBtns">
+        <button id="zoomInBtn" class="zoomBtn" aria-label="ズームイン">＋</button>
+        <button id="zoomOutBtn" class="zoomBtn" aria-label="ズームアウト">−</button>
+      </div>
     </div>
     <div id="mapFeedback"></div>
   </div>
@@ -505,8 +491,8 @@
     { name: "中央アフリカ共和国",   cc: "CF", continent: "アフリカ", capital: "バンギ",           lat: 4.4, lng: 18.6, feature: "アフリカのまん中にある国だよ", flag: {"base":{"t":"hstripes","c":["#003082","#fff","#289728","#FFCE00"]}} },
     { name: "チャド",               cc: "TD", continent: "アフリカ", capital: "ンジャメナ",       lat: 12.1, lng: 15, feature: "サハラ砂漠が広がる国だよ", flag: {"base":{"t":"vstripes","c":["#002664","#FECB00","#C60C30"]}} },
     { name: "コモロ",               cc: "KM", continent: "アフリカ", capital: "モロニ",           lat: -11.7, lng: 43.3, feature: "インド洋にうかぶ島国だよ", flag: {"base":{"t":"hstripesR","b":[["#FFD700",1],["#fff",1],["#E8112D",1],["#003DA5",1]]}} },
-    { name: "コンゴ共和国",         cc: "CG", continent: "アフリカ", capital: "ブラザビル",       lat: -4.3, lng: 15.3, feature: "中部アフリカの国だよ", flag: {"base":{"t":"diag","a":"#009543","b":"#DC241F"}} },
-    { name: "コンゴ民主共和国",     cc: "CD", continent: "アフリカ", capital: "キンシャサ",       lat: -4.4, lng: 15.3, feature: "アフリカで人口がとても多い国だよ", flag: {"base":{"t":"solid","c":"#007FFF"},"layers":[{"t":"star","c":"#F7D618","cx":0.25,"cy":0.25,"s":0.1}]} },
+    { name: "コンゴ共和国",         cc: "CG", continent: "アフリカ", capital: "ブラザビル",       lat: -3.9, lng: 14.9, feature: "中部アフリカの国だよ", flag: {"base":{"t":"diag","a":"#009543","b":"#DC241F"}} },
+    { name: "コンゴ民主共和国",     cc: "CD", continent: "アフリカ", capital: "キンシャサ",       lat: -4.7, lng: 15.7, feature: "アフリカで人口がとても多い国だよ", flag: {"base":{"t":"solid","c":"#007FFF"},"layers":[{"t":"star","c":"#F7D618","cx":0.25,"cy":0.25,"s":0.1}]} },
     { name: "コートジボワール",     cc: "CI", continent: "アフリカ", capital: "ヤムスクロ",       lat: 6.8, lng: -5.3, feature: "カカオの生産量が世界一だよ", flag: {"base":{"t":"vstripes","c":["#F77F00","#fff","#009E60"]}} },
     { name: "ジブチ",               cc: "DJ", continent: "アフリカ", capital: "ジブチ",           lat: 11.6, lng: 43.1, feature: "アフリカの東の入り口にある国だよ", flag: {"base":{"t":"triHoist","stripes":["#6AB2E7","#12AD2B"],"tri":"#fff"},"layers":[{"t":"star","c":"#D7141A","cx":0.18,"cy":0.5,"s":0.09}]} },
     { name: "エジプト",             cc: "EG", continent: "アフリカ", capital: "カイロ",           lat: 30, lng: 31.2, feature: "ピラミッドがある国だよ", flag: {"base":{"t":"hstripes","c":["#CE1126","#fff","#000"]}} },
@@ -745,7 +731,6 @@
   let mapAnswered = false;
   let phase = 'flag'; // 'flag' | 'map'
   let currentChoices = [];
-  let mapPins = [];
   let current = null;
 
   // ============================================================
@@ -762,6 +747,8 @@
   const mapPanel    = document.getElementById('mapPanel');
   const globeCanvas = document.getElementById('globeCanvas');
   const mapPinsBox  = document.getElementById('mapPinsBox');
+  const zoomInBtn   = document.getElementById('zoomInBtn');
+  const zoomOutBtn  = document.getElementById('zoomOutBtn');
   const mapFeedback = document.getElementById('mapFeedback');
   const nextBtn     = document.getElementById('nextBtn');
   const qCounter    = document.getElementById('qCounter');
@@ -892,20 +879,21 @@
   }
 
   // ============================================================
-  // Map (location) phase — a real photo-textured 3D globe (Three.js),
-  // orbited by dragging. The globe mesh never rotates; instead the
-  // camera orbits around it at a fixed distance, aimed at whichever
-  // (lat, lng) the player has rotated to face them. That keeps pin
-  // placement simple: each pin's 3D position is computed once from its
-  // real lat/lng and never changes, only the camera (and so the pin's
-  // screen position) moves.
+  // Map (location) phase — a photo-textured 3D globe (Three.js).
+  // The globe mesh never moves; the camera orbits it, aimed at
+  // (rotPhi, rotLambda) from `altitude` above the surface.
+  // Every country has a dot. Names only appear once zoomed in, so
+  // the player has to know roughly where to look.
   // ============================================================
   const D2R = Math.PI / 180;
   const GLOBE_RADIUS = 100;
-  const CAMERA_DIST = 300;
+  const FOV = 50;
+  const ALT_MAX = 190, ALT_MIN = 10;
+  const ALT_NAMES = 90; // names are shown at or below this altitude
+  const START_VIEW = { lat: 20, lng: 138 }; // same for every question, so it gives nothing away
+  const TAP_RADIUS = 20;
 
-  // Standard lat/lng → 3D conversion matching THREE.SphereGeometry's
-  // default UV unwrap, so an equirectangular Earth texture lines up.
+  // Matches THREE.SphereGeometry's default UVs, so the texture lines up.
   function latLngToVector3(lat, lng, radius) {
     const phi = (90 - lat) * D2R, theta = (lng + 180) * D2R;
     return new THREE.Vector3(
@@ -914,83 +902,134 @@
       radius * Math.sin(phi) * Math.sin(theta)
     );
   }
+  function vector3ToLatLng(v) {
+    return {
+      lat: 90 - Math.acos(Math.max(-1, Math.min(1, v.y / v.length()))) / D2R,
+      lng: Math.atan2(v.z, -v.x) / D2R - 180,
+    };
+  }
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-  let rotLambda = 0, rotPhi = -15; // (lng, lat) currently facing the camera, in degrees
-  let dragging = false, didDrag = false;
-  let dragStartX = 0, dragStartY = 0, dragStartLambda = 0, dragStartPhi = 0;
+  let rotLambda = START_VIEW.lng, rotPhi = START_VIEW.lat, altitude = ALT_MAX;
+  let panelSize = 0;
+  let pins = []; // one per country: { country, pos, el, labelEl, w, h, side, x, y, box, visible, named }
   let redrawScheduled = false;
-  let pinWorldPos = []; // Vector3[], parallel to mapPins, set by renderMapPins()
-
-  let threeScene, threeCamera, threeRenderer, globeInitialized = false;
+  let threeScene, threeCamera, threeRenderer, sunLight;
 
   function initGlobe() {
-    if (globeInitialized) return;
-    globeInitialized = true;
+    if (threeScene) return;
     const loader = new THREE.TextureLoader();
     threeScene = new THREE.Scene();
-    threeCamera = new THREE.PerspectiveCamera(50, 1, 1, 2000);
-    threeRenderer = new THREE.WebGLRenderer({ canvas: globeCanvas, antialias: true, alpha: true });
+    threeCamera = new THREE.PerspectiveCamera(FOV, 1, 1, 2000);
+    threeRenderer = new THREE.WebGLRenderer({ canvas: globeCanvas, antialias: true });
 
-    const geo = new THREE.SphereGeometry(GLOBE_RADIUS, 64, 64);
-    const mat = new THREE.MeshPhongMaterial({
-      map: loader.load('assets/globe/earth-blue-marble.jpg', () => requestGlobeRedraw()),
-      bumpMap: loader.load('assets/globe/earth-topology.png'),
-      bumpScale: 1.2,
-      specularMap: loader.load('assets/globe/earth-water.png'),
-      specular: new THREE.Color(0x333333),
-      shininess: 6,
-    });
-    threeScene.add(new THREE.Mesh(geo, mat));
-
-    const starGeo = new THREE.SphereGeometry(900, 32, 32);
-    const starMat = new THREE.MeshBasicMaterial({
-      map: loader.load('assets/globe/night-sky.png', () => requestGlobeRedraw()),
-      side: THREE.BackSide,
-    });
-    threeScene.add(new THREE.Mesh(starGeo, starMat));
-
+    const earthMap = loader.load('assets/globe/earth-blue-marble.jpg', requestGlobeRedraw);
+    earthMap.anisotropy = threeRenderer.capabilities.getMaxAnisotropy();
+    threeScene.add(new THREE.Mesh(
+      new THREE.SphereGeometry(GLOBE_RADIUS, 128, 128),
+      new THREE.MeshPhongMaterial({
+        map: earthMap,
+        bumpMap: loader.load('assets/globe/earth-topology.png', requestGlobeRedraw),
+        bumpScale: 1.2,
+        specularMap: loader.load('assets/globe/earth-water.png', requestGlobeRedraw),
+        specular: new THREE.Color(0x333333),
+        shininess: 6,
+      })
+    ));
+    threeScene.add(new THREE.Mesh(
+      new THREE.SphereGeometry(900, 32, 32),
+      new THREE.MeshBasicMaterial({
+        map: loader.load('assets/globe/night-sky.png', requestGlobeRedraw),
+        side: THREE.BackSide,
+      })
+    ));
     threeScene.add(new THREE.AmbientLight(0xffffff, 0.6));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.15);
-    sun.position.set(120, 70, 180);
-    threeScene.add(sun);
+    sunLight = new THREE.DirectionalLight(0xffffff, 1.0);
+    threeScene.add(sunLight);
 
-    updateCamera();
+    COUNTRIES.forEach(c => {
+      const el = document.createElement('div');
+      el.className = 'mapPin';
+      el.dataset.name = c.name;
+      el.innerHTML = `<span class="pinDot"></span><span class="pinLabel">${c.name}<small>${c.capital}</small></span>`;
+      mapPinsBox.appendChild(el);
+      pins.push({ country: c, pos: latLngToVector3(c.lat, c.lng, GLOBE_RADIUS), el, labelEl: el.lastElementChild, side: 0 });
+    });
+    pins.forEach(p => { p.w = p.labelEl.offsetWidth; p.h = p.labelEl.offsetHeight; });
   }
 
   function updateCamera() {
-    const pos = latLngToVector3(rotPhi, rotLambda, CAMERA_DIST);
-    threeCamera.position.copy(pos);
-    threeCamera.up.set(0, 1, 0);
+    threeCamera.position.copy(latLngToVector3(rotPhi, rotLambda, GLOBE_RADIUS + altitude));
     threeCamera.lookAt(0, 0, 0);
     threeCamera.updateMatrixWorld(true);
+    // The light travels with the camera, so no country is ever on a dark side.
+    sunLight.position.set(-120, 120, 100).applyQuaternion(threeCamera.quaternion).add(threeCamera.position);
   }
 
   function drawGlobe() {
-    initGlobe();
-    const size = mapPanel.getBoundingClientRect().width;
+    const size = mapPanel.clientWidth;
     if (!size) return;
-    threeRenderer.setPixelRatio(window.devicePixelRatio || 1);
-    threeRenderer.setSize(size, size, false);
-    threeCamera.aspect = 1;
-    threeCamera.updateProjectionMatrix();
+    if (size !== panelSize) {
+      panelSize = size;
+      threeRenderer.setPixelRatio(window.devicePixelRatio || 1);
+      threeRenderer.setSize(size, size, false);
+    }
     updateCamera();
     threeRenderer.render(threeScene, threeCamera);
-    updatePinScreenPositions(size);
+    layoutPins();
+    zoomInBtn.disabled = altitude <= ALT_MIN;
+    zoomOutBtn.disabled = altitude >= ALT_MAX;
   }
 
-  function updatePinScreenPositions(size) {
-    mapPins.forEach((c, i) => {
-      const pin = mapPinsBox.children[i];
-      const pos = pinWorldPos[i];
-      if (!pin || !pos) return;
-      const camDir = threeCamera.position.clone().normalize();
-      const visible = pos.clone().normalize().dot(camDir) > 0.02;
-      if (!visible) { pin.style.display = 'none'; return; }
-      const ndc = pos.clone().project(threeCamera);
-      pin.style.display = 'block';
-      pin.style.left = ((ndc.x + 1) / 2 * size) + 'px';
-      pin.style.top = ((1 - ndc.y) / 2 * size) + 'px';
+  function labelBox(p, side) {
+    const gap = 10;
+    const left = side === 2 ? p.x + gap : side === 3 ? p.x - gap - p.w : p.x - p.w / 2;
+    const top = side === 0 ? p.y + gap : side === 1 ? p.y - gap - p.h : p.y - p.h / 2;
+    return { left, top, right: left + p.w, bottom: top + p.h };
+  }
+
+  function layoutPins() {
+    const camDir = threeCamera.position.clone().normalize();
+    const horizon = GLOBE_RADIUS / (GLOBE_RADIUS + altitude);
+    const showNames = altitude <= ALT_NAMES;
+    mapPanel.classList.toggle('near', showNames);
+
+    pins.forEach(p => {
+      p.visible = p.pos.dot(camDir) / GLOBE_RADIUS > horizon + 0.005;
+      if (p.visible) {
+        const ndc = p.pos.clone().project(threeCamera);
+        p.x = (ndc.x + 1) / 2 * panelSize;
+        p.y = (1 - ndc.y) / 2 * panelSize;
+        p.visible = p.x > 0 && p.x < panelSize && p.y > 0 && p.y < panelSize;
+      }
+      p.named = false;
+      p.el.style.display = p.visible ? 'block' : 'none';
+      if (p.visible) p.el.style.transform = `translate(${p.x}px, ${p.y}px)`;
     });
+
+    // Place names without overlaps, trying each side of the dot. Crowded-out
+    // names stay hidden until the player zooms in further.
+    const placed = [];
+    const isMarked = p => p.el.classList.contains('correct') || p.el.classList.contains('wrong');
+    const queue = pins.filter(p => p.visible && (showNames || isMarked(p)));
+    // Zoomed right in, the country nearest the middle gets its name first, so
+    // centering on any country is always enough to read it.
+    const mid = panelSize / 2;
+    const fromMid = p => altitude <= 25 ? Math.hypot(p.x - mid, p.y - mid) : 0;
+    queue.sort((a, b) => isMarked(b) - isMarked(a) || fromMid(a) - fromMid(b));
+    queue.forEach(p => {
+      for (const side of [p.side, 0, 1, 2, 3]) {
+        const b = labelBox(p, side);
+        const hitsName = placed.some(o => b.left < o.right && b.right > o.left && b.top < o.bottom && b.bottom > o.top);
+        const hitsDot = pins.some(o => o !== p && o.visible && o.x > b.left - 5 && o.x < b.right + 5 && o.y > b.top - 5 && o.y < b.bottom + 5);
+        if (hitsName || (hitsDot && !isMarked(p))) continue;
+        p.side = side; p.box = b; p.named = true;
+        placed.push(b);
+        p.labelEl.style.transform = `translate(${b.left - p.x}px, ${b.top - p.y}px)`;
+        break;
+      }
+    });
+    pins.forEach(p => p.el.classList.toggle('named', p.named));
   }
 
   function requestGlobeRedraw() {
@@ -999,147 +1038,171 @@
     requestAnimationFrame(() => { redrawScheduled = false; drawGlobe(); });
   }
 
-  let lastMoveTime = 0, lastMoveDx = 0, lastMoveDy = 0, velLambda = 0, velPhi = 0;
-  let spinRafId = null;
+  // ---- camera motion ----
+  let motionRafId = null;
+  function stopMotion() { cancelAnimationFrame(motionRafId); }
 
-  function stopSpin() {
-    if (spinRafId !== null) { cancelAnimationFrame(spinRafId); spinRafId = null; }
+  function flyTo(lat, lng, alt) {
+    stopMotion();
+    const from = { lat: rotPhi, lng: rotLambda, alt: altitude };
+    const dLng = ((lng - from.lng) % 360 + 540) % 360 - 180; // the short way round
+    const ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 700;
+    const t0 = performance.now();
+    const step = now => {
+      const t = clamp((now - t0) / ms, 0, 1), k = t * t * (3 - 2 * t);
+      rotPhi = from.lat + (lat - from.lat) * k;
+      rotLambda = from.lng + dLng * k;
+      altitude = from.alt * Math.pow(alt / from.alt, k);
+      drawGlobe();
+      if (t < 1) motionRafId = requestAnimationFrame(step);
+    };
+    motionRafId = requestAnimationFrame(step);
   }
 
-  function onDragStart(e) {
-    if (phase !== 'map') return;
-    stopSpin();
-    dragging = true; didDrag = false;
-    dragStartX = e.clientX; dragStartY = e.clientY;
-    dragStartLambda = rotLambda; dragStartPhi = rotPhi;
-    lastMoveTime = performance.now(); lastMoveDx = 0; lastMoveDy = 0;
-    mapPanel.classList.add('dragging');
-  }
-  function onDragMove(e) {
-    if (!dragging) return;
-    const dx = e.clientX - dragStartX, dy = e.clientY - dragStartY;
-    if (!didDrag && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
-      didDrag = true;
-      // Only capture the pointer once this is confirmed to be a drag (not a
-      // tap), so a plain tap's click event still reaches the tapped pin.
-      mapPanel.setPointerCapture(e.pointerId);
-    }
-    if (!didDrag) return;
-    const now = performance.now();
-    const dt = Math.max(1, now - lastMoveTime);
-    velLambda = -((dx - lastMoveDx) / dt) * 0.4 * 16; // degrees per ~frame
-    velPhi = -((dy - lastMoveDy) / dt) * 0.4 * 16;
-    lastMoveDx = dx; lastMoveDy = dy; lastMoveTime = now;
-    rotLambda = dragStartLambda - dx * 0.4;
-    rotPhi = Math.max(-85, Math.min(85, dragStartPhi - dy * 0.4));
+  function zoomBy(factor) {
+    stopMotion();
+    altitude = clamp(altitude * factor, ALT_MIN, ALT_MAX);
     requestGlobeRedraw();
   }
-  function onDragEnd() {
-    if (!dragging) return;
-    dragging = false;
+
+  // Degrees the view turns per dragged pixel, so the surface follows the finger at any zoom.
+  function degPerPx() { return altitude * 2 * Math.tan(FOV / 2 * D2R) / panelSize / GLOBE_RADIUS / D2R; }
+
+  function rotateByPx(dx, dy) {
+    const k = degPerPx();
+    rotLambda -= dx * k / Math.max(0.3, Math.cos(rotPhi * D2R));
+    rotPhi = clamp(rotPhi + dy * k, -85, 85);
+  }
+
+  // ---- pointer input: drag = turn, pinch = zoom, tap = answer / zoom ----
+  const pointers = new Map();
+  let didDrag = false, startX = 0, startY = 0, velX = 0, velY = 0, lastMoveTime = 0;
+
+  function pinchDistance() {
+    const [a, b] = [...pointers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  mapPanel.addEventListener('pointerdown', e => {
+    if (e.target.closest('.zoomBtn')) return;
+    stopMotion();
+    if (pointers.size >= 2) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    mapPanel.setPointerCapture(e.pointerId);
+    didDrag = pointers.size > 1;
+    startX = e.clientX; startY = e.clientY;
+    velX = velY = 0;
+    mapPanel.classList.add('dragging');
+  });
+
+  mapPanel.addEventListener('pointermove', e => {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    if (pointers.size === 2) {
+      const before = pinchDistance();
+      p.x = e.clientX; p.y = e.clientY;
+      zoomBy(before / Math.max(1, pinchDistance()));
+      return;
+    }
+    if (!didDrag && Math.hypot(e.clientX - startX, e.clientY - startY) < 6) return;
+    didDrag = true;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    const dt = Math.max(1, e.timeStamp - lastMoveTime);
+    lastMoveTime = e.timeStamp;
+    velX = dx / dt * 16; velY = dy / dt * 16; // px per frame
+    rotateByPx(dx, dy);
+    requestGlobeRedraw();
+  });
+
+  function endPointer(e) {
+    if (!pointers.delete(e.pointerId) || pointers.size) return;
     mapPanel.classList.remove('dragging');
-    if (didDrag && (Math.abs(velLambda) > 0.3 || Math.abs(velPhi) > 0.3)) spinWithInertia();
+    if (e.type === 'pointercancel') return;
+    if (!didDrag) onTap(e);
+    else if (e.timeStamp - lastMoveTime < 60 && Math.hypot(velX, velY) > 1) coast();
   }
-  function spinWithInertia() {
-    stopSpin();
+  mapPanel.addEventListener('pointerup', endPointer);
+  mapPanel.addEventListener('pointercancel', endPointer);
+
+  function coast() {
+    velX = clamp(velX, -40, 40); velY = clamp(velY, -40, 40);
     const step = () => {
-      velLambda *= 0.94; velPhi *= 0.94;
-      rotLambda += velLambda;
-      rotPhi = Math.max(-85, Math.min(85, rotPhi + velPhi));
+      velX *= 0.93; velY *= 0.93;
+      rotateByPx(velX, velY);
       drawGlobe();
-      if (Math.abs(velLambda) > 0.05 || Math.abs(velPhi) > 0.05) spinRafId = requestAnimationFrame(step);
-      else spinRafId = null;
+      if (Math.hypot(velX, velY) > 0.2) motionRafId = requestAnimationFrame(step);
     };
-    spinRafId = requestAnimationFrame(step);
+    motionRafId = requestAnimationFrame(step);
   }
-  mapPanel.addEventListener('pointerdown', onDragStart);
-  mapPanel.addEventListener('pointermove', onDragMove);
-  mapPanel.addEventListener('pointerup', onDragEnd);
-  mapPanel.addEventListener('pointercancel', onDragEnd);
+
+  mapPanel.addEventListener('wheel', e => {
+    e.preventDefault();
+    zoomBy(Math.exp(clamp(e.deltaY, -120, 120) * 0.002));
+  }, { passive: false });
+
+  zoomInBtn.addEventListener('click', () => flyTo(rotPhi, rotLambda, Math.max(ALT_MIN, altitude * 0.6)));
+  zoomOutBtn.addEventListener('click', () => flyTo(rotPhi, rotLambda, Math.min(ALT_MAX, altitude / 0.6)));
   window.addEventListener('resize', () => { if (phase === 'map') requestGlobeRedraw(); });
 
-  // Picks 5 decoy countries whose pins won't visually overlap each other or
-  // the correct answer, checked in actual projected screen space (not just
-  // raw lat/lng) at the rotation the globe will open on, since projection
-  // foreshortens points differently depending on where they land.
-  function pickMapPins() {
-    initGlobe();
-    updateCamera();
-    const camDir = threeCamera.position.clone().normalize();
-    function projectForDedup(lat, lng) {
-      const pos = latLngToVector3(lat, lng, GLOBE_RADIUS);
-      if (pos.clone().normalize().dot(camDir) <= 0.02) return null;
-      const ndc = pos.project(threeCamera);
-      return { x: ndc.x * 150, y: ndc.y * 150 };
+  // A named country can be answered. Anything still unnamed zooms in instead,
+  // so nobody loses a question to a mis-tap among crowded dots.
+  function onTap(e) {
+    if (mapAnswered) return;
+    const rect = globeCanvas.getBoundingClientRect();
+    const x = e.clientX - rect.left, y = e.clientY - rect.top;
+    let hit = pins.find(p => p.named && x >= p.box.left && x <= p.box.right && y >= p.box.top && y <= p.box.bottom);
+    if (!hit) {
+      const dist = p => Math.hypot(p.x - x, p.y - y);
+      hit = pins.filter(p => p.visible && dist(p) <= TAP_RADIUS).sort((a, b) => dist(a) - dist(b))[0];
     }
-    const placedPts = [projectForDedup(current.lat, current.lng) || { x: 0, y: 0 }];
-    const decoys = [];
-    const pool = shuffle(COUNTRIES.filter(c => c.name !== current.name));
-    for (const c of pool) {
-      if (decoys.length >= 5) break;
-      const p = projectForDedup(c.lat, c.lng);
-      if (p && placedPts.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 32)) continue;
-      decoys.push(c);
-      placedPts.push(p || { x: 9999, y: 9999 });
-    }
-    for (const c of pool) {
-      if (decoys.length >= 5) break;
-      if (!decoys.includes(c)) decoys.push(c);
-    }
-    return shuffle([current, ...decoys]);
+    if (hit && hit.named) { selectMapAnswer(hit); return; }
+
+    const nextAlt = Math.max(ALT_MIN, altitude > ALT_NAMES ? ALT_NAMES * 0.8 : altitude * 0.5);
+    if (hit) { flyTo(hit.country.lat, hit.country.lng, nextAlt); return; }
+    if (altitude <= ALT_NAMES) return;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera({ x: x / panelSize * 2 - 1, y: 1 - y / panelSize * 2 }, threeCamera);
+    const point = ray.ray.intersectSphere(new THREE.Sphere(new THREE.Vector3(), GLOBE_RADIUS), new THREE.Vector3());
+    if (!point) return;
+    const spot = vector3ToLatLng(point);
+    flyTo(clamp(spot.lat, -85, 85), spot.lng, nextAlt);
   }
 
   function startMapPhase() {
     phase = 'map';
-    stopSpin();
     mapAnswered = false;
     flagPhase.classList.add('hidden');
     mapCard.classList.remove('hidden');
     nextBtn.classList.add('hidden');
 
-    mapPrompt.textContent = `🧭「${current.name}」はどこかな？地球儀をくるっと回してさがそう`;
-    mapFeedback.innerHTML = '';
-    rotLambda = current.lng;
-    rotPhi = Math.max(-50, Math.min(50, current.lat));
-    mapPins = pickMapPins();
-    renderMapPins();
+    mapPrompt.textContent = `🧭「${current.name}」はどこかな？`;
+    mapFeedback.textContent = '回して、ズームすると国の名前が出てくるよ。見つけたらタップ！';
+    initGlobe();
+    stopMotion();
+    pins.forEach(p => p.el.classList.remove('correct', 'wrong'));
+    rotPhi = START_VIEW.lat;
+    rotLambda = START_VIEW.lng;
+    altitude = ALT_MAX;
     drawGlobe();
   }
 
-  function renderMapPins() {
-    mapPinsBox.innerHTML = '';
-    pinWorldPos = mapPins.map(c => latLngToVector3(c.lat, c.lng, GLOBE_RADIUS));
-    mapPins.forEach(c => {
-      const pin = document.createElement('button');
-      pin.className = 'mapPin';
-      pin.dataset.name = c.name;
-      pin.innerHTML = `<span class="pinDot"></span><span class="pinLabel">${c.name}<br>（${c.capital}）</span>`;
-      pin.addEventListener('click', () => { if (!didDrag) selectMapAnswer(c, pin); });
-      mapPinsBox.appendChild(pin);
-    });
-  }
-
-  function selectMapAnswer(choice, pinEl) {
-    if (mapAnswered) return;
+  function selectMapAnswer(pin) {
     mapAnswered = true;
-    stopSpin();
-    const isCorrect = choice.name === current.name;
-
-    mapPinsBox.querySelectorAll('.mapPin').forEach(p => {
-      p.disabled = true;
-      if (p.dataset.name === current.name) p.classList.add('correct');
-      else p.classList.add('dim');
-    });
-    if (!isCorrect) pinEl.classList.add('wrong');
+    const answer = pins.find(p => p.country === current);
+    const isCorrect = pin === answer;
+    answer.el.classList.add('correct');
 
     if (isCorrect) {
       mapCorrectCount++;
       sfxCorrect();
       mapFeedback.innerHTML = `<span class="big">🎯 せいかい！</span>ここが${current.name}だよ`;
     } else {
+      pin.el.classList.add('wrong');
       sfxWrong();
-      mapFeedback.innerHTML = `<span class="big">😢 ちがう場所だよ</span>みどりのピンが${current.name}だよ`;
+      mapFeedback.innerHTML = `<span class="big">😢 そこは${pin.country.name}だよ</span>${current.name}は、みどりのピンのところだよ`;
     }
+    flyTo(current.lat, current.lng, 60); // close enough for names, far enough to see the neighbours
     updateScoreText();
     progressBar.style.width = `${((qIndex + 1) / TOTAL_QUESTIONS) * 100}%`;
 
@@ -1204,10 +1267,13 @@
       const idx = e.key === '0' ? 9 : Number(e.key) - 1;
       const btns = choicesBox.querySelectorAll('.choiceBtn');
       if (btns[idx]) selectAnswer(currentChoices[idx], btns[idx]);
-    } else if (phase === 'map' && !mapAnswered && ['1','2','3','4','5','6'].includes(e.key)) {
-      const idx = Number(e.key) - 1;
-      const pins = mapPinsBox.querySelectorAll('.mapPin');
-      if (pins[idx] && pins[idx].style.display !== 'none') selectMapAnswer(mapPins[idx], pins[idx]);
+    } else if (phase === 'map' && (e.key === '+' || e.key === '=' || e.key === '-')) {
+      zoomBy(e.key === '-' ? 1.25 : 0.8);
+    } else if (phase === 'map' && e.key.startsWith('Arrow')) {
+      e.preventDefault();
+      stopMotion();
+      rotateByPx({ ArrowLeft: 40, ArrowRight: -40 }[e.key] || 0, { ArrowUp: 40, ArrowDown: -40 }[e.key] || 0);
+      requestGlobeRedraw();
     } else if ((phase === 'flag' ? answered : mapAnswered) && (e.code === 'Enter' || e.code === 'Space')) {
       handleNext();
     } else if (phase === 'flag' && !answered && e.key.toLowerCase() === 'h') {
