@@ -1166,6 +1166,7 @@
 
   function showResult() {
     sfxClear();
+    mapCard.classList.add('hidden');
     const total = correctCount + mapCorrectCount;
     let stars, comment;
     if (total >= 20)      { stars = '⭐⭐⭐⭐⭐'; comment = 'すごい！国旗はかせ・地球はかせだね！！'; }
