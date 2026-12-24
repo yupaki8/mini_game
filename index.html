@@ -60,15 +60,8 @@
     overflow: hidden;
     margin-bottom: 8px;
   }
-  #timer {
-    margin-bottom: 10px;
-    text-align: center;
-    font-size: 18px;
-    font-weight: bold;
-    color: #3a5a8c;
-    font-variant-numeric: tabular-nums;
-  }
-  #timer.stopped { color: #2d8a4c; }
+  #timer { font-size: 18px; font-variant-numeric: tabular-nums; }
+  #timer.stopped { color: #7dea9f; }
   #progressBar {
     height: 100%;
     width: 0%;
@@ -181,27 +174,29 @@
   #nextBtn:active { transform: translateY(3px); box-shadow: 0 1px 0 #3d8ad6; }
 
   /* ---- map (location) phase ---- */
-  #mapPrompt {
-    text-align: center;
-    font-size: 15px;
-    font-weight: bold;
-    color: #3a5a8c;
-    margin-bottom: 10px;
-  }
+  #mapPrompt { width: fit-content; margin: 4px auto 0; padding: 4px 14px; border-radius: 12px; background: rgba(3,9,22,0.88); text-align: center; font-size: 17px; line-height: 1.35; }
+  /* The globe fills the window; everything else floats on top of it. */
+  #mapCard { position: fixed; inset: 0; z-index: 5; background: #050b18; }
   #mapPanel {
-    position: relative;
+    position: absolute;
+    inset: 0;
     isolation: isolate;
-    width: min(100%, max(300px, 64vh));
-    aspect-ratio: 1 / 1;
-    margin: 0 auto;
-    background: #050b18;
-    border-radius: 20px;
     overflow: hidden;
     cursor: grab;
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
   }
+  #mapHud {
+    position: absolute;
+    inset: 0 0 auto;
+    padding: calc(10px + env(safe-area-inset-top)) 14px 22px;
+    background: linear-gradient(rgba(3,9,22,0.8), rgba(3,9,22,0.5) 65%, transparent);
+    color: #fff;
+    font-weight: bold;
+    pointer-events: none;
+  }
+  #mapHudRow { display: flex; justify-content: space-between; font-size: 15px; }
   #mapPanel.dragging { cursor: grabbing; }
   #globeCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
   #borderCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -212,15 +207,15 @@
   .mapPin.correct { z-index: 2; }
   .pinDot {
     position: absolute;
-    left: -3px;
-    top: -3px;
-    width: 6px;
-    height: 6px;
+    left: -1.5px;
+    top: -1.5px;
+    width: 3px;
+    height: 3px;
     background: #ffd34d;
     border-radius: 50%;
     box-shadow: 0 0 0 1px rgba(60,35,0,0.75);
   }
-  #mapPanel.near .pinDot { left: -5px; top: -5px; width: 10px; height: 10px; box-shadow: 0 0 0 1.5px #fff, 0 1px 4px 1px rgba(0,0,0,0.6); }
+  #mapPanel.near .pinDot { left: -2.5px; top: -2.5px; width: 5px; height: 5px; box-shadow: 0 0 0 1px #fff, 0 1px 3px 1px rgba(0,0,0,0.6); }
   .pinLabel {
     position: absolute;
     left: 0;
@@ -238,9 +233,9 @@
   }
   .pinLabel small { display: block; font-size: 9px; font-weight: normal; color: #566b80; }
   .mapPin.named .pinLabel { visibility: visible; }
-  .mapPin.correct .pinDot { background: #35c463; transform: scale(1.6); }
+  .mapPin.correct .pinDot { background: #35c463; transform: scale(3); }
   .mapPin.correct .pinLabel { background: #c9f5d5; color: #14542a; }
-  #zoomBtns { position: absolute; right: 10px; bottom: 10px; z-index: 3; display: grid; gap: 6px; }
+  #zoomBtns { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); z-index: 3; display: grid; gap: 6px; }
   .zoomBtn {
     width: 44px;
     height: 44px;
@@ -255,28 +250,46 @@
     box-shadow: 0 2px 6px rgba(0,0,0,0.4);
   }
   .zoomBtn:disabled { opacity: 0.45; cursor: default; }
+  #giveUpBtn, #mapCard:not(.hidden) ~ #nextBtn {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: calc(18px + env(safe-area-inset-bottom));
+    z-index: 6;
+    width: max-content;
+    margin: 0 auto;
+  }
   #giveUpBtn {
-    display: block;
-    margin: 4px auto 0;
     min-height: 44px;
     padding: 9px 24px;
-    background: #eef1f6;
+    background: rgba(255,255,255,0.94);
     color: #4a5a70;
-    border: 2px solid #cdd6e2;
+    border: none;
     border-radius: 999px;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.4);
     font-family: inherit;
     font-size: 15px;
     font-weight: bold;
     cursor: pointer;
   }
   #mapFeedback {
-    min-height: 40px;
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: calc(80px + env(safe-area-inset-bottom));
+    width: fit-content;
+    margin: 0 auto;
+    padding: 8px 16px;
+    border-radius: 14px;
+    background: rgba(255,255,255,0.94);
+    color: #2c4a34;
     text-align: center;
     font-size: 14px;
-    color: #3a5a3a;
-    margin-top: 10px;
+    pointer-events: none;
   }
-  #mapFeedback .big { font-size: 18px; font-weight: bold; display: block; margin-bottom: 4px; }
+  #mapFeedback.tip { background: rgba(3,9,22,0.7); color: #fff; font-size: 13px; }
+  #mapPanel.near ~ #mapFeedback.tip { display: none; } /* it has done its job */
+  #mapFeedback .big { font-size: 18px; font-weight: bold; display: block; margin-bottom: 2px; }
 
   /* ---- overlays ---- */
   .overlay {
@@ -346,8 +359,6 @@
   </div>
 
   <div id="mapCard" class="hidden">
-    <div id="timer"></div>
-    <div id="mapPrompt"></div>
     <div id="mapPanel">
       <canvas id="globeCanvas"></canvas>
       <canvas id="borderCanvas"></canvas>
@@ -357,6 +368,10 @@
         <button id="zoomInBtn" class="zoomBtn" aria-label="ズームイン">＋</button>
         <button id="zoomOutBtn" class="zoomBtn" aria-label="ズームアウト">−</button>
       </div>
+    </div>
+    <div id="mapHud">
+      <div id="mapHudRow"><span id="mapCounter"></span><span id="timer"></span></div>
+      <div id="mapPrompt"></div>
     </div>
     <div id="mapFeedback"></div>
     <button id="giveUpBtn">🏳️ ギブアップ</button>
@@ -656,6 +671,7 @@
   const hintBox     = document.getElementById('hintBox');
   const feedback    = document.getElementById('feedback');
   const mapCard     = document.getElementById('mapCard');
+  const mapCounter  = document.getElementById('mapCounter');
   const mapPrompt   = document.getElementById('mapPrompt');
   const mapPanel    = document.getElementById('mapPanel');
   let globeCanvas   = document.getElementById('globeCanvas');
@@ -760,6 +776,7 @@
     hintsLeft = 3;
     current = quizList[qIndex];
 
+    window.scrollTo(0, 0);
     flagPhase.classList.remove('hidden');
     mapCard.classList.add('hidden');
 
@@ -857,8 +874,8 @@
   // ============================================================
   const D2R = Math.PI / 180;
   const GLOBE_RADIUS = 100;
-  const FOV = 50;
-  const ALT_MAX = 190, ALT_MIN = 10;
+  const FOV = 50; // across the shorter side of the panel
+  const ALT_MAX = 150, ALT_MIN = 10;
   const ALT_NAMES = 90; // names are shown at or below this altitude
   const START_VIEW = { lat: 20, lng: 138 }; // same for every question, so it gives nothing away
   const TAP_RADIUS = 20;
@@ -881,7 +898,7 @@
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
   let rotLambda = START_VIEW.lng, rotPhi = START_VIEW.lat, altitude = ALT_MAX;
-  let panelSize = 0;
+  let panelW = 0, panelH = 0, panelSize = 0; // panelSize = the shorter side
   let pins = []; // one per country: { country, pos, el, labelEl, w, h, side, x, y, box, visible, named }
   let redrawScheduled = false;
   let threeScene, threeCamera, threeRenderer = null, sunLight, earthImage, earthPixels = null;
@@ -959,19 +976,27 @@
     sunLight.position.set(-120, 120, 100).applyQuaternion(threeCamera.quaternion).add(threeCamera.position);
   }
 
+  let sharpenId = null;
   function drawGlobe() {
-    const size = mapPanel.clientWidth;
-    if (!size) return;
-    if (size !== panelSize) {
-      panelSize = size;
+    const w = mapPanel.clientWidth, h = mapPanel.clientHeight;
+    if (!w || !h) return;
+    if (w !== panelW || h !== panelH) {
+      panelW = w; panelH = h; panelSize = Math.min(w, h);
+      threeCamera.aspect = w / h;
+      threeCamera.fov = 2 * Math.atan(Math.tan(FOV / 2 * D2R) * h / panelSize) / D2R;
+      threeCamera.updateProjectionMatrix();
       if (threeRenderer) {
         threeRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-        threeRenderer.setSize(size, size, false);
+        threeRenderer.setSize(w, h, false);
       }
     }
     updateCamera();
     if (threeRenderer) threeRenderer.render(threeScene, threeCamera);
-    else drawGlobe2D();
+    else {
+      drawGlobe2D(150000); // quick while moving, then sharp once it rests
+      clearTimeout(sharpenId);
+      sharpenId = setTimeout(() => drawGlobe2D(500000), 150);
+    }
     if (globeReady) drawBorders();
     layoutPins();
     zoomInBtn.disabled = altitude <= ALT_MIN;
@@ -980,7 +1005,7 @@
 
   // Same view as the WebGL scene, computed per pixel: cast a ray from the camera,
   // find where it meets the sphere, and look up that spot in the photo.
-  function drawGlobe2D() {
+  function drawGlobe2D(maxPixels) {
     const img = earthImage.image;
     if (!img || !img.width) return;
     if (!earthPixels) {
@@ -990,18 +1015,20 @@
       cx.drawImage(img, 0, 0, c.width, c.height);
       earthPixels = new Uint32Array(cx.getImageData(0, 0, c.width, c.height).data.buffer);
     }
-    const n = Math.min(Math.round(panelSize), 420);
-    if (globeCanvas.width !== n) globeCanvas.width = globeCanvas.height = n;
+    const shrink = Math.min(1, Math.sqrt(maxPixels / (panelW * panelH)));
+    const w = Math.round(panelW * shrink), h = Math.round(panelH * shrink);
+    if (globeCanvas.width !== w) globeCanvas.width = w;
+    if (globeCanvas.height !== h) globeCanvas.height = h;
     const ctx = globeCanvas.getContext('2d');
-    const out = ctx.createImageData(n, n);
+    const out = ctx.createImageData(w, h);
     const px = new Uint32Array(out.data.buffer);
     const m = threeCamera.matrixWorld.elements, cam = threeCamera.position;
-    const t = Math.tan(FOV / 2 * D2R);
+    const t = Math.tan(FOV / 2 * D2R), tx = t * panelW / panelSize, ty = t * panelH / panelSize;
     const c0 = cam.lengthSq() - GLOBE_RADIUS * GLOBE_RADIUS;
-    for (let j = 0, k = 0; j < n; j++) {
-      const v = (1 - 2 * (j + 0.5) / n) * t;
-      for (let i = 0; i < n; i++, k++) {
-        const u = (2 * (i + 0.5) / n - 1) * t;
+    for (let j = 0, k = 0; j < h; j++) {
+      const v = (1 - 2 * (j + 0.5) / h) * ty;
+      for (let i = 0; i < w; i++, k++) {
+        const u = (2 * (i + 0.5) / w - 1) * tx;
         const dx = m[0] * u + m[4] * v - m[8], dy = m[1] * u + m[5] * v - m[9], dz = m[2] * u + m[6] * v - m[10];
         const a = dx * dx + dy * dy + dz * dz;
         const b = cam.x * dx + cam.y * dy + cam.z * dz;
@@ -1044,10 +1071,12 @@
 
   function drawBorders() {
     borderLines = borderLines || buildBorderLines();
-    const n = Math.round(panelSize * Math.min(window.devicePixelRatio || 1, 2));
-    if (borderCanvas.width !== n) borderCanvas.width = borderCanvas.height = n;
+    const scale = Math.min(window.devicePixelRatio || 1, 2);
+    const width = Math.round(panelW * scale), height = Math.round(panelH * scale);
+    if (borderCanvas.width !== width) borderCanvas.width = width;
+    if (borderCanvas.height !== height) borderCanvas.height = height;
     const ctx = borderCanvas.getContext('2d');
-    ctx.clearRect(0, 0, n, n);
+    ctx.clearRect(0, 0, width, height);
     const m = new THREE.Matrix4().multiplyMatrices(threeCamera.projectionMatrix, threeCamera.matrixWorldInverse).elements;
     const cam = threeCamera.position;
     const facing = GLOBE_RADIUS * GLOBE_RADIUS; // point · camera above this = on the near side
@@ -1058,13 +1087,13 @@
         const x = line[i], y = line[i + 1], z = line[i + 2];
         if (x * cam.x + y * cam.y + z * cam.z < facing) { drawing = false; continue; }
         const w = m[3] * x + m[7] * y + m[11] * z + m[15];
-        const px = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) / 2 * n;
-        const py = (1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) / 2 * n;
+        const px = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) / 2 * width;
+        const py = (1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) / 2 * height;
         if (drawing) path.lineTo(px, py); else path.moveTo(px, py);
         drawing = true;
       }
     });
-    const scale = n / panelSize, near = altitude <= ALT_NAMES;
+    const near = altitude <= ALT_NAMES;
     ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)'; // dark edge keeps the line readable over deserts and snow
     ctx.lineWidth = (near ? 2.6 : 1.6) * scale;
@@ -1075,7 +1104,7 @@
   }
 
   function labelBox(p, side) {
-    const gap = 10;
+    const gap = p.el.classList.contains('correct') ? 12 : 7;
     const left = side === 2 ? p.x + gap : side === 3 ? p.x - gap - p.w : p.x - p.w / 2;
     const top = side === 0 ? p.y + gap : side === 1 ? p.y - gap - p.h : p.y - p.h / 2;
     return { left, top, right: left + p.w, bottom: top + p.h };
@@ -1091,9 +1120,9 @@
       p.visible = p.pos.dot(camDir) / GLOBE_RADIUS > horizon + 0.005;
       if (p.visible) {
         const ndc = p.pos.clone().project(threeCamera);
-        p.x = (ndc.x + 1) / 2 * panelSize;
-        p.y = (1 - ndc.y) / 2 * panelSize;
-        p.visible = p.x > 0 && p.x < panelSize && p.y > 0 && p.y < panelSize;
+        p.x = (ndc.x + 1) / 2 * panelW;
+        p.y = (1 - ndc.y) / 2 * panelH;
+        p.visible = p.x > 0 && p.x < panelW && p.y > 0 && p.y < panelH;
       }
       p.named = false;
       p.el.style.display = p.visible ? 'block' : 'none';
@@ -1107,14 +1136,13 @@
     const queue = pins.filter(p => p.visible && (showNames || isMarked(p)));
     // Zoomed right in, the country nearest the middle gets its name first, so
     // centering on any country is always enough to read it.
-    const mid = panelSize / 2;
-    const fromMid = p => altitude <= 25 ? Math.hypot(p.x - mid, p.y - mid) : 0;
+    const fromMid = p => altitude <= 25 ? Math.hypot(p.x - panelW / 2, p.y - panelH / 2) : 0;
     queue.sort((a, b) => isMarked(b) - isMarked(a) || fromMid(a) - fromMid(b));
     queue.forEach(p => {
       for (const side of [p.side, 0, 1, 2, 3]) {
         const b = labelBox(p, side);
         const hitsName = placed.some(o => b.left < o.right && b.right > o.left && b.top < o.bottom && b.bottom > o.top);
-        const hitsDot = pins.some(o => o !== p && o.visible && o.x > b.left - 5 && o.x < b.right + 5 && o.y > b.top - 5 && o.y < b.bottom + 5);
+        const hitsDot = pins.some(o => o !== p && o.visible && o.x > b.left - 3 && o.x < b.right + 3 && o.y > b.top - 3 && o.y < b.bottom + 3);
         if (hitsName || (hitsDot && !isMarked(p))) continue;
         p.side = side; p.box = b; p.named = true;
         placed.push(b);
@@ -1258,7 +1286,7 @@
     if (hit) { flyTo(hit.country.lat, hit.country.lng, nextAlt); return; }
     if (altitude <= ALT_NAMES) return;
     const ray = new THREE.Raycaster();
-    ray.setFromCamera({ x: x / panelSize * 2 - 1, y: 1 - y / panelSize * 2 }, threeCamera);
+    ray.setFromCamera({ x: x / panelW * 2 - 1, y: 1 - y / panelH * 2 }, threeCamera);
     const point = ray.ray.intersectSphere(new THREE.Sphere(new THREE.Vector3(), GLOBE_RADIUS), new THREE.Vector3());
     if (!point) return;
     const spot = vector3ToLatLng(point);
@@ -1272,8 +1300,10 @@
     mapCard.classList.remove('hidden');
     nextBtn.classList.add('hidden');
 
+    mapCounter.textContent = `${qIndex + 1} / ${TOTAL_QUESTIONS}問`;
     mapPrompt.textContent = `🧭「${current.name}」はどこかな？`;
     giveUpBtn.classList.remove('hidden');
+    mapFeedback.className = 'tip';
     mapFeedback.textContent = '回して、ズームすると国の名前が出てくるよ。見つけたらタップ！';
     initGlobe();
     stopMotion();
@@ -1291,6 +1321,7 @@
     mapAnswered = true;
     stopTimer();
     giveUpBtn.classList.add('hidden');
+    mapFeedback.className = '';
     pins.find(p => p.country === current).el.classList.add('correct');
 
     if (found) {
