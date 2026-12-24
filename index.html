@@ -322,6 +322,24 @@
     box-shadow: 0 5px 0 #d9762c;
   }
   .bigBtn:active { transform: translateY(3px); box-shadow: 0 2px 0 #d9762c; }
+  .bigBtn.blue { background: #5aa9f0; box-shadow: 0 5px 0 #3579bd; }
+  .bigBtn.blue:active { box-shadow: 0 2px 0 #3579bd; }
+  .bigBtn small { display: block; margin-top: 3px; font-size: 12px; font-weight: normal; }
+  .modeBtns { display: grid; gap: 16px; width: 100%; max-width: 340px; }
+  .modeBtns .bigBtn { padding: 13px 12px; border-radius: 22px; }
+  #modeBtn {
+    margin-top: 16px;
+    min-height: 44px;
+    padding: 8px 20px;
+    border: none;
+    background: none;
+    color: #3a6ea5;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: bold;
+    text-decoration: underline;
+    cursor: pointer;
+  }
   #stars { font-size: 40px; margin-bottom: 6px; letter-spacing: 4px; }
   .hidden { display: none !important; }
   #flagDeco { display: flex; justify-content: center; gap: 8px; margin-bottom: 14px; }
@@ -337,10 +355,10 @@
 <body>
 <div id="app">
   <h1>🌍 国旗当てクイズ 🌍</h1>
-  <div class="subtitle">国旗を見て国を当てたら、地球儀でその国をさがそう！</div>
+  <div class="subtitle">世界の国旗と国をおぼえよう！</div>
 
   <div id="topbar">
-    <span id="qCounter">だい1問 / 10問</span>
+    <span id="qCounter">だい1問 / 5問</span>
     <span id="scoreText">せいかい 0問</span>
   </div>
   <div id="progressWrap"><div id="progressBar"></div></div>
@@ -383,10 +401,11 @@
   <div id="startOverlay" class="overlay">
     <div id="flagDeco"></div>
     <h2>国旗当てクイズ</h2>
-    <p>ぜんぶで10問！国旗を見て国の名前をえらんだら、<br>
-       こんどは地球儀でその国をさがすよ。<br>
-       むずかしいときは「ヒント」ボタンをおしてね。</p>
-    <button id="startBtn" class="bigBtn">はじめる ▶</button>
+    <p>ぜんぶで5問！どっちであそぶ？</p>
+    <div class="modeBtns">
+      <button id="startBtn" class="bigBtn">🌍 国旗 ＋ 場所さがし<small>国旗を当てたら、地球儀でその国をさがす</small></button>
+      <button id="flagOnlyBtn" class="bigBtn blue">🏁 国旗当てだけ<small>国旗を見て、国の名前を当てる</small></button>
+    </div>
   </div>
 
   <!-- result overlay -->
@@ -395,6 +414,7 @@
     <div id="stars">⭐⭐⭐</div>
     <p id="resultText"></p>
     <button id="retryBtn" class="bigBtn">もういちど あそぶ ▶</button>
+    <button id="modeBtn">モードをえらびなおす</button>
   </div>
 </div>
 
@@ -613,7 +633,7 @@
     { name: "バヌアツ",             cc: "VU", continent: "オセアニア", capital: "ポートビラ",       lat: -17.7, lng: 168.3, feature: "南太平洋にうかぶ火山の島国だよ" },
   ];
 
-  const TOTAL_QUESTIONS = 10;
+  const TOTAL_QUESTIONS = 5;
 
   // ============================================================
   // Sound (Web Audio API, no external files)
@@ -657,6 +677,7 @@
   let hintsLeft = 3;
   let answered = false;
   let mapAnswered = false;
+  let withMap = true; // the chosen mode: flag + globe, or flag only
   let phase = 'flag'; // 'flag' | 'map'
   let currentChoices = [];
   let current = null;
@@ -690,6 +711,8 @@
   const startOverlay  = document.getElementById('startOverlay');
   const resultOverlay = document.getElementById('resultOverlay');
   const startBtn    = document.getElementById('startBtn');
+  const flagOnlyBtn = document.getElementById('flagOnlyBtn');
+  const modeBtn     = document.getElementById('modeBtn');
   const retryBtn    = document.getElementById('retryBtn');
   const starsEl     = document.getElementById('stars');
   const resultText  = document.getElementById('resultText');
@@ -751,7 +774,7 @@
   function startGame() {
     initAudio();
     // Fetch the globe photos during the flag round, so they're ready when needed.
-    ['earth-blue-marble.jpg', 'earth-topology.png', 'earth-water.jpg', 'night-sky.jpg']
+    if (withMap) ['earth-blue-marble.jpg', 'earth-topology.png', 'earth-water.jpg', 'night-sky.jpg']
       .forEach(name => { const img = new Image(); img.crossOrigin = 'anonymous'; img.src = 'assets/globe/' + name; });
     quizList = shuffle(COUNTRIES).slice(0, TOTAL_QUESTIONS);
     quizList.forEach(c => { new Image().src = flagUrl(c); }); // so later flags show at once
@@ -763,7 +786,7 @@
   }
 
   function updateScoreText() {
-    scoreText.textContent = `こっき ${correctCount}問 ／ ちず ${mapCorrectCount}問`;
+    scoreText.textContent = withMap ? `こっき ${correctCount}問 ／ ちず ${mapCorrectCount}問` : `せいかい ${correctCount}問`;
   }
 
   // Flags that can't fairly be told apart are never offered together.
@@ -862,7 +885,8 @@
     updateScoreText();
 
     nextBtn.classList.remove('hidden');
-    nextBtn.textContent = '地球儀でさがす ▶';
+    if (withMap) nextBtn.textContent = '地球儀でさがす ▶';
+    else finishQuestion();
   }
 
   // ============================================================
@@ -1336,14 +1360,17 @@
     }
     flyTo(current.lat, current.lng, 60); // close enough for names, far enough to see the neighbours
     updateScoreText();
-    progressBar.style.width = `${((qIndex + 1) / TOTAL_QUESTIONS) * 100}%`;
-
     nextBtn.classList.remove('hidden');
+    finishQuestion();
+  }
+
+  function finishQuestion() {
+    progressBar.style.width = `${((qIndex + 1) / TOTAL_QUESTIONS) * 100}%`;
     nextBtn.textContent = (qIndex + 1 < TOTAL_QUESTIONS) ? 'つぎの問題へ ▶' : 'けっかを見る ▶';
   }
 
   function handleNext() {
-    if (phase === 'flag') {
+    if (phase === 'flag' && withMap) {
       startMapPhase();
     } else {
       nextQuestion();
@@ -1362,18 +1389,20 @@
   function showResult() {
     sfxClear();
     mapCard.classList.add('hidden');
-    const total = correctCount + mapCorrectCount;
+    flagPhase.classList.add('hidden');
+    nextBtn.classList.add('hidden');
+    const rate = (correctCount + mapCorrectCount) / (TOTAL_QUESTIONS * (withMap ? 2 : 1));
     let stars, comment;
-    if (total >= 20)      { stars = '⭐⭐⭐⭐⭐'; comment = 'すごい！国旗はかせ・地球はかせだね！！'; }
-    else if (total >= 16)  { stars = '⭐⭐⭐⭐';   comment = 'とてもよくできました！'; }
-    else if (total >= 12)  { stars = '⭐⭐⭐';     comment = 'よくできました！このちょうし！'; }
-    else if (total >= 8)   { stars = '⭐⭐';       comment = 'なかなかいいね！もう少しれんしゅうしよう'; }
+    if (rate >= 1)      { stars = '⭐⭐⭐⭐⭐'; comment = withMap ? 'すごい！国旗はかせ・地球はかせだね！！' : 'すごい！国旗はかせだね！！'; }
+    else if (rate >= 0.8)  { stars = '⭐⭐⭐⭐';   comment = 'とてもよくできました！'; }
+    else if (rate >= 0.6)  { stars = '⭐⭐⭐';     comment = 'よくできました！このちょうし！'; }
+    else if (rate >= 0.4)   { stars = '⭐⭐';       comment = 'なかなかいいね！もう少しれんしゅうしよう'; }
     else                   { stars = '⭐';         comment = 'もう一度ちょうせんしてみよう！'; }
 
     starsEl.textContent = stars;
     resultText.textContent =
-      `こっきクイズ：10問中 ${correctCount}問せいかい！\n` +
-      `ちずさがし：10問中 ${mapCorrectCount}問せいかい！\n⏱ ${formatTime(mapTotalMs)}\n${comment}`;
+      `こっきクイズ：${TOTAL_QUESTIONS}問中 ${correctCount}問せいかい！\n` +
+      (withMap ? `ちずさがし：${TOTAL_QUESTIONS}問中 ${mapCorrectCount}問せいかい！\n⏱ ${formatTime(mapTotalMs)}\n` : '') + comment;
     resultText.style.whiteSpace = 'pre-line';
     resultOverlay.classList.remove('hidden');
   }
@@ -1381,19 +1410,22 @@
   // ============================================================
   // Events
   // ============================================================
-  startBtn.addEventListener('click', startGame);
+  startBtn.addEventListener('click', () => { withMap = true; startGame(); });
+  flagOnlyBtn.addEventListener('click', () => { withMap = false; startGame(); });
+  modeBtn.addEventListener('click', () => {
+    resultOverlay.classList.add('hidden');
+    startOverlay.classList.remove('hidden');
+  });
   retryBtn.addEventListener('click', startGame);
   hintBtn.addEventListener('click', showHint);
   nextBtn.addEventListener('click', handleNext);
   giveUpBtn.addEventListener('click', () => finishMapRound(false));
 
   document.addEventListener('keydown', e => {
-    if (!startOverlay.classList.contains('hidden')) {
-      if (e.code === 'Enter' || e.code === 'Space') startGame();
-      return;
-    }
+    // The start and result screens are plain buttons; Enter replays from the result.
+    if (!startOverlay.classList.contains('hidden')) return;
     if (!resultOverlay.classList.contains('hidden')) {
-      if (e.code === 'Enter' || e.code === 'Space') startGame();
+      if (e.code === 'Enter' && document.activeElement === document.body) startGame();
       return;
     }
     if (phase === 'flag' && !answered && ['1','2','3','4','5','6','7','8','9','0'].includes(e.key)) {
