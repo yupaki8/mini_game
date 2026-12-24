@@ -332,8 +332,6 @@
   </div>
   <div id="progressWrap"><div id="progressBar"></div></div>
 
-  <div id="timer"></div>
-
   <div id="flagPhase">
     <div id="flagCard">
       <img id="flagImg" alt="国旗">
@@ -348,6 +346,7 @@
   </div>
 
   <div id="mapCard" class="hidden">
+    <div id="timer"></div>
     <div id="mapPrompt"></div>
     <div id="mapPanel">
       <canvas id="globeCanvas"></canvas>
@@ -690,9 +689,9 @@
   });
 
   // ============================================================
-  // Count-up timer: one run per round, summed per kind of round
+  // Count-up timer for the map rounds
   // ============================================================
-  let totalMs = { flag: 0, map: 0 };
+  let mapTotalMs = 0;
   let timerMs = 0, timerStartedAt = null, timerRunning = false, timerTickId = null;
 
   function elapsedMs() { return timerMs + (timerStartedAt === null ? 0 : performance.now() - timerStartedAt); }
@@ -715,7 +714,7 @@
   function stopTimer() {
     clearInterval(timerTickId);
     timerMs = elapsedMs(); timerStartedAt = null; timerRunning = false;
-    totalMs[phase] += timerMs;
+    mapTotalMs += timerMs;
     timerEl.classList.add('stopped');
     showTimer();
   }
@@ -741,7 +740,7 @@
     quizList = shuffle(COUNTRIES).slice(0, TOTAL_QUESTIONS);
     quizList.forEach(c => { new Image().src = flagUrl(c); }); // so later flags show at once
     qIndex = 0; correctCount = 0; mapCorrectCount = 0;
-    totalMs = { flag: 0, map: 0 };
+    mapTotalMs = 0;
     startOverlay.classList.add('hidden');
     resultOverlay.classList.add('hidden');
     loadQuestion();
@@ -768,14 +767,10 @@
     const wrongPool = shuffle(COUNTRIES.filter(c => c !== current && !looksSame(c, current))).slice(0, 9);
     currentChoices = shuffle([current, ...wrongPool]);
 
-    // The clock starts once the flag can be seen.
-    resetTimer();
-    flagImg.onload = flagImg.onerror = () => {
-      if (phase !== 'flag' || answered || timerRunning) return;
+    flagImg.onload = () => {
       flagImg.style.animation = 'none';
       void flagImg.offsetWidth; // restart animation
       flagImg.style.animation = '';
-      startTimer();
     };
     flagImg.removeAttribute('src'); // don't leave the last flag up while loading
     flagImg.src = flagUrl(current);
@@ -827,7 +822,6 @@
   function selectAnswer(choice, btn) {
     if (answered) return;
     answered = true;
-    stopTimer();
     hintBtn.disabled = true;
 
     const buttons = choicesBox.querySelectorAll('.choiceBtn');
@@ -1345,8 +1339,8 @@
 
     starsEl.textContent = stars;
     resultText.textContent =
-      `こっきクイズ：10問中 ${correctCount}問せいかい！\n⏱ ${formatTime(totalMs.flag)}\n` +
-      `ちずさがし：10問中 ${mapCorrectCount}問せいかい！\n⏱ ${formatTime(totalMs.map)}\n${comment}`;
+      `こっきクイズ：10問中 ${correctCount}問せいかい！\n` +
+      `ちずさがし：10問中 ${mapCorrectCount}問せいかい！\n⏱ ${formatTime(mapTotalMs)}\n${comment}`;
     resultText.style.whiteSpace = 'pre-line';
     resultOverlay.classList.remove('hidden');
   }
