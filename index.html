@@ -21,6 +21,7 @@
   #app {
     width: 100%;
     max-width: 560px;
+    min-height: 470px; /* room for the result screen, when the game itself is hidden */
     background: #ffffff;
     border-radius: 28px;
     box-shadow: 0 12px 0 rgba(0,0,0,0.12), 0 20px 40px rgba(0,0,0,0.18);
@@ -57,8 +58,17 @@
     background: #eef1f6;
     border-radius: 6px;
     overflow: hidden;
-    margin-bottom: 18px;
+    margin-bottom: 8px;
   }
+  #timer {
+    margin-bottom: 10px;
+    text-align: center;
+    font-size: 18px;
+    font-weight: bold;
+    color: #3a5a8c;
+    font-variant-numeric: tabular-nums;
+  }
+  #timer.stopped { color: #2d8a4c; }
   #progressBar {
     height: 100%;
     width: 0%;
@@ -197,6 +207,7 @@
   }
   #mapPanel.dragging { cursor: grabbing; }
   #globeCanvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #borderCanvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   #globeLoading { position: absolute; inset: 0; display: grid; place-items: center; color: #cfe0f5; font-size: 14px; pointer-events: none; }
   #mapPinsBox { position: absolute; inset: 0; pointer-events: none; }
   .mapPin { position: absolute; left: 0; top: 0; }
@@ -324,6 +335,8 @@
   </div>
   <div id="progressWrap"><div id="progressBar"></div></div>
 
+  <div id="timer"></div>
+
   <div id="flagPhase">
     <div id="flagCard">
       <div id="flagEmoji"></div>
@@ -341,6 +354,7 @@
     <div id="mapPrompt"></div>
     <div id="mapPanel">
       <canvas id="globeCanvas"></canvas>
+      <canvas id="borderCanvas"></canvas>
       <div id="globeLoading">地球儀を読みこみ中…</div>
       <div id="mapPinsBox"></div>
       <div id="zoomBtns">
@@ -374,6 +388,7 @@
 </div>
 
 <script src="assets/vendor/three.min.js"></script>
+<script src="assets/globe/borders.js"></script>
 <script>
 (() => {
   // ============================================================
@@ -761,6 +776,7 @@
   const mapPrompt   = document.getElementById('mapPrompt');
   const mapPanel    = document.getElementById('mapPanel');
   let globeCanvas   = document.getElementById('globeCanvas');
+  const borderCanvas = document.getElementById('borderCanvas');
   const mapPinsBox  = document.getElementById('mapPinsBox');
   const globeLoading = document.getElementById('globeLoading');
   const giveUpBtn   = document.getElementById('giveUpBtn');
@@ -769,6 +785,7 @@
   const mapFeedback = document.getElementById('mapFeedback');
   const nextBtn     = document.getElementById('nextBtn');
   const qCounter    = document.getElementById('qCounter');
+  const timerEl     = document.getElementById('timer');
   const scoreText   = document.getElementById('scoreText');
   const progressBar = document.getElementById('progressBar');
   const startOverlay  = document.getElementById('startOverlay');
@@ -787,6 +804,47 @@
   });
 
   // ============================================================
+  // Count-up timer: one run per round, summed per kind of round
+  // ============================================================
+  let totalMs = { flag: 0, map: 0 };
+  let timerMs = 0, timerStartedAt = null, timerRunning = false, timerTickId = null;
+
+  function elapsedMs() { return timerMs + (timerStartedAt === null ? 0 : performance.now() - timerStartedAt); }
+  function showTimer() {
+    const sec = Math.floor(elapsedMs() / 1000);
+    timerEl.textContent = `⏱ ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  }
+  function resetTimer() {
+    clearInterval(timerTickId);
+    timerMs = 0; timerStartedAt = null; timerRunning = false;
+    timerEl.classList.remove('stopped');
+    showTimer();
+  }
+  function startTimer() {
+    resetTimer();
+    timerRunning = true;
+    timerStartedAt = document.hidden ? null : performance.now();
+    timerTickId = setInterval(showTimer, 200);
+  }
+  function stopTimer() {
+    clearInterval(timerTickId);
+    timerMs = elapsedMs(); timerStartedAt = null; timerRunning = false;
+    totalMs[phase] += timerMs;
+    timerEl.classList.add('stopped');
+    showTimer();
+  }
+  // Time spent in another app or tab doesn't count.
+  document.addEventListener('visibilitychange', () => {
+    if (!timerRunning) return;
+    timerMs = elapsedMs();
+    timerStartedAt = document.hidden ? null : performance.now();
+  });
+  function formatTime(ms) {
+    const sec = Math.floor(ms / 1000);
+    return sec < 60 ? `${sec}秒` : `${Math.floor(sec / 60)}分${sec % 60}秒`;
+  }
+
+  // ============================================================
   // Flow
   // ============================================================
   function startGame() {
@@ -796,6 +854,7 @@
       .forEach(name => { const img = new Image(); img.crossOrigin = 'anonymous'; img.src = 'assets/globe/' + name; });
     quizList = shuffle(COUNTRIES).slice(0, TOTAL_QUESTIONS);
     qIndex = 0; correctCount = 0; mapCorrectCount = 0;
+    totalMs = { flag: 0, map: 0 };
     startOverlay.classList.add('hidden');
     resultOverlay.classList.add('hidden');
     loadQuestion();
@@ -837,6 +896,7 @@
     progressBar.style.width = `${(qIndex / TOTAL_QUESTIONS) * 100}%`;
 
     renderChoices();
+    startTimer();
   }
 
   function renderChoices() {
@@ -872,6 +932,7 @@
   function selectAnswer(choice, btn) {
     if (answered) return;
     answered = true;
+    stopTimer();
     hintBtn.disabled = true;
 
     const buttons = choicesBox.querySelectorAll('.choiceBtn');
@@ -936,6 +997,12 @@
   let redrawScheduled = false;
   let threeScene, threeCamera, threeRenderer = null, sunLight, earthImage, earthPixels = null;
 
+  let globeReady = false;
+  function onGlobeReady() {
+    globeReady = true;
+    if (phase === 'map' && !mapAnswered) startTimer();
+  }
+
   function initGlobe() {
     if (threeScene) return;
     const loader = new THREE.TextureLoader();
@@ -954,8 +1021,12 @@
 
     const earthMap = loader.load('assets/globe/earth-blue-marble.jpg', () => {
       globeLoading.classList.add('hidden');
+      onGlobeReady();
       requestGlobeRedraw();
-    }, undefined, () => { globeLoading.textContent = '地球の写真を読みこめませんでした'; });
+    }, undefined, () => {
+      globeLoading.textContent = '地球の写真を読みこめませんでした';
+      onGlobeReady();
+    });
     earthImage = earthMap;
     if (threeRenderer) earthMap.anisotropy = threeRenderer.capabilities.getMaxAnisotropy();
     threeScene.add(new THREE.Mesh(
@@ -1012,6 +1083,7 @@
     updateCamera();
     if (threeRenderer) threeRenderer.render(threeScene, threeCamera);
     else drawGlobe2D();
+    if (globeReady) drawBorders();
     layoutPins();
     zoomInBtn.disabled = altitude <= ALT_MIN;
     zoomOutBtn.disabled = altitude >= ALT_MAX;
@@ -1058,6 +1130,59 @@
       }
     }
     ctx.putImageData(out, 0, 0);
+  }
+
+  // Country borders, drawn on their own canvas above the globe so they look the
+  // same with and without WebGL.
+  let borderLines = null; // one Float32Array of x,y,z per line
+
+  function buildBorderLines() {
+    return (window.BORDERS || []).map(d => {
+      const xyz = [];
+      let lng = 0, lat = 0;
+      for (let i = 0; i < d.length; i += 2) {
+        // Long straight stretches are split so they follow the curve of the globe.
+        const steps = i ? Math.ceil(Math.max(Math.abs(d[i]), Math.abs(d[i + 1])) / 200) : 1;
+        for (let k = 1; k <= steps; k++) {
+          const v = latLngToVector3((lat + d[i + 1] * k / steps) / 100, (lng + d[i] * k / steps) / 100, GLOBE_RADIUS);
+          xyz.push(v.x, v.y, v.z);
+        }
+        lng += d[i]; lat += d[i + 1];
+      }
+      return new Float32Array(xyz);
+    });
+  }
+
+  function drawBorders() {
+    borderLines = borderLines || buildBorderLines();
+    const n = Math.round(panelSize * Math.min(window.devicePixelRatio || 1, 2));
+    if (borderCanvas.width !== n) borderCanvas.width = borderCanvas.height = n;
+    const ctx = borderCanvas.getContext('2d');
+    ctx.clearRect(0, 0, n, n);
+    const m = new THREE.Matrix4().multiplyMatrices(threeCamera.projectionMatrix, threeCamera.matrixWorldInverse).elements;
+    const cam = threeCamera.position;
+    const facing = GLOBE_RADIUS * GLOBE_RADIUS; // point · camera above this = on the near side
+    const path = new Path2D();
+    borderLines.forEach(line => {
+      let drawing = false;
+      for (let i = 0; i < line.length; i += 3) {
+        const x = line[i], y = line[i + 1], z = line[i + 2];
+        if (x * cam.x + y * cam.y + z * cam.z < facing) { drawing = false; continue; }
+        const w = m[3] * x + m[7] * y + m[11] * z + m[15];
+        const px = ((m[0] * x + m[4] * y + m[8] * z + m[12]) / w + 1) / 2 * n;
+        const py = (1 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w) / 2 * n;
+        if (drawing) path.lineTo(px, py); else path.moveTo(px, py);
+        drawing = true;
+      }
+    });
+    const scale = n / panelSize, near = altitude <= ALT_NAMES;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)'; // dark edge keeps the line readable over deserts and snow
+    ctx.lineWidth = (near ? 2.6 : 1.6) * scale;
+    ctx.stroke(path);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.lineWidth = (near ? 1.2 : 0.7) * scale;
+    ctx.stroke(path);
   }
 
   function labelBox(p, side) {
@@ -1268,11 +1393,14 @@
     rotLambda = START_VIEW.lng;
     altitude = ALT_MAX;
     drawGlobe();
+    if (globeReady) startTimer();
+    else resetTimer(); // onGlobeReady() starts it, so slow loading doesn't cost time
   }
 
   function finishMapRound(found) {
     if (mapAnswered) return;
     mapAnswered = true;
+    stopTimer();
     giveUpBtn.classList.add('hidden');
     pins.find(p => p.country === current).el.classList.add('correct');
 
@@ -1322,8 +1450,8 @@
 
     starsEl.textContent = stars;
     resultText.textContent =
-      `こっきクイズ：10問中 ${correctCount}問せいかい！\n` +
-      `ちずさがし：10問中 ${mapCorrectCount}問せいかい！\n${comment}`;
+      `こっきクイズ：10問中 ${correctCount}問せいかい！\n⏱ ${formatTime(totalMs.flag)}\n` +
+      `ちずさがし：10問中 ${mapCorrectCount}問せいかい！\n⏱ ${formatTime(totalMs.map)}\n${comment}`;
     resultText.style.whiteSpace = 'pre-line';
     resultOverlay.classList.remove('hidden');
   }
